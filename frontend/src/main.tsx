@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { SessionController } from "./session";
+import { initializeTheme } from "./theme";
 import "./styles.css";
 
 class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -26,6 +27,7 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
 }
 const root = document.getElementById("root");
 if (!root) throw new Error("Application root is missing");
+initializeTheme();
 createRoot(root).render(
   <Boundary>
     <App controller={new SessionController()} />

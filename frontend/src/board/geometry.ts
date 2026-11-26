@@ -38,6 +38,6 @@ export function gridStyle(camera: Camera) {
   return {
     backgroundSize: `${spacing}px ${spacing}px`,
     backgroundPosition: `${origin.x - spacing / 2}px ${origin.y - spacing / 2}px`,
-    backgroundImage: `radial-gradient(#b9c6b8 ${radius}px, transparent ${radius}px)`,
+    backgroundImage: `radial-gradient(var(--board-grid, #b9c6b8) ${radius}px, transparent ${radius}px)`,
   };
 }

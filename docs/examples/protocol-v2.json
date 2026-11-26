@@ -1,0 +1,499 @@
+{
+  "client_frame": {
+    "resume": {
+      "protocol_version": 2,
+      "type": "resume",
+      "epoch": "3a913b61-51c5-46a9-95da-33b1869ef70a",
+      "seq": 6,
+      "revision": 4
+    },
+    "ping": {
+      "protocol_version": 2,
+      "type": "ping"
+    },
+    "pong": {
+      "protocol_version": 2,
+      "type": "pong"
+    },
+    "cursor": {
+      "protocol_version": 2,
+      "type": "preview",
+      "stream_id": "7524900f-b6db-41ea-81e2-b6035ba0b4ff",
+      "seq": 1,
+      "data": {
+        "event": "cursor",
+        "payload": {
+          "x": 5,
+          "y": 10
+        }
+      }
+    },
+    "stroke_begin": {
+      "protocol_version": 2,
+      "type": "preview",
+      "stream_id": "7524900f-b6db-41ea-81e2-b6035ba0b4ff",
+      "seq": 0,
+      "data": {
+        "event": "stroke.begin",
+        "payload": {
+          "object_id": "7524900f-b6db-41ea-81e2-b6035ba0b4ff",
+          "point": {
+            "x": 5,
+            "y": 10
+          }
+        }
+      }
+    },
+    "stroke_append": {
+      "protocol_version": 2,
+      "type": "preview",
+      "stream_id": "7524900f-b6db-41ea-81e2-b6035ba0b4ff",
+      "seq": 1,
+      "data": {
+        "event": "stroke.append",
+        "payload": {
+          "object_id": "7524900f-b6db-41ea-81e2-b6035ba0b4ff",
+          "offset": 1,
+          "points": [
+            {
+              "x": 12,
+              "y": 18
+            }
+          ]
+        }
+      }
+    },
+    "stroke_cancel": {
+      "protocol_version": 2,
+      "type": "preview",
+      "stream_id": "7524900f-b6db-41ea-81e2-b6035ba0b4ff",
+      "seq": 2,
+      "data": {
+        "event": "stroke.cancel",
+        "payload": {
+          "object_id": "7524900f-b6db-41ea-81e2-b6035ba0b4ff"
+        }
+      }
+    },
+    "stroke_end": {
+      "protocol_version": 2,
+      "type": "command",
+      "operation_id": "426addc6-2c30-4fa0-8c7a-7d8be9c3d022",
+      "expected_revision": 4,
+      "data": {
+        "action": "stroke.end",
+        "payload": {
+          "segments": [
+            {
+              "object_id": "7524900f-b6db-41ea-81e2-b6035ba0b4ff",
+              "points": [
+                {
+                  "x": 5,
+                  "y": 10
+                },
+                {
+                  "x": 12,
+                  "y": 18
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "legacy_card_transform": {
+      "protocol_version": 2,
+      "type": "command",
+      "operation_id": "426addc6-2c30-4fa0-8c7a-7d8be9c3d022",
+      "expected_revision": 4,
+      "data": {
+        "action": "board_mutation",
+        "payload": {
+          "op": "card_transform",
+          "card_id": "start-card",
+          "x": 0,
+          "y": 0,
+          "rotation": 1000001,
+          "expected_version": 0
+        }
+      }
+    },
+    "eraser_end": {
+      "protocol_version": 2,
+      "type": "command",
+      "operation_id": "426addc6-2c30-4fa0-8c7a-7d8be9c3d022",
+      "expected_revision": 5,
+      "data": {
+        "action": "eraser.end",
+        "payload": {
+          "gesture_id": "7524900f-b6db-41ea-81e2-b6035ba0b4ff",
+          "samples": [
+            {
+              "x": 5,
+              "y": 10,
+              "radius": 15
+            }
+          ]
+        }
+      }
+    }
+  },
+  "server_frame": {
+    "hello": {
+      "protocol_version": 2,
+      "type": "hello",
+      "member_id": "9ea629be-3b4c-4631-9394-d84d5877ce9a",
+      "epoch": "3a913b61-51c5-46a9-95da-33b1869ef70a",
+      "seq": 6,
+      "revision": 4,
+      "heartbeat_seconds": 15
+    },
+    "synced": {
+      "protocol_version": 2,
+      "type": "synced",
+      "epoch": "3a913b61-51c5-46a9-95da-33b1869ef70a",
+      "seq": 7,
+      "revision": 5
+    },
+    "sync_required": {
+      "protocol_version": 2,
+      "type": "sync_required",
+      "epoch": "3a913b61-51c5-46a9-95da-33b1869ef70a",
+      "seq": 12,
+      "revision": 9,
+      "reason": "history_gap"
+    },
+    "ping": {
+      "protocol_version": 2,
+      "type": "ping"
+    },
+    "pong": {
+      "protocol_version": 2,
+      "type": "pong"
+    },
+    "presence": {
+      "protocol_version": 2,
+      "type": "presence",
+      "seq": 1,
+      "players": [
+        {
+          "member_id": "9ea629be-3b4c-4631-9394-d84d5877ce9a",
+          "online": true
+        }
+      ]
+    },
+    "preview": {
+      "protocol_version": 2,
+      "type": "preview",
+      "stream_id": "7524900f-b6db-41ea-81e2-b6035ba0b4ff",
+      "seq": 1,
+      "data": {
+        "event": "stroke.append",
+        "payload": {
+          "object_id": "7524900f-b6db-41ea-81e2-b6035ba0b4ff",
+          "offset": 1,
+          "points": [
+            {
+              "x": 12,
+              "y": 18
+            }
+          ]
+        }
+      },
+      "member_id": "9ea629be-3b4c-4631-9394-d84d5877ce9a"
+    },
+    "ack_committed": {
+      "protocol_version": 2,
+      "type": "ack",
+      "operation_id": "426addc6-2c30-4fa0-8c7a-7d8be9c3d022",
+      "result": {
+        "status": "committed",
+        "revision": 5
+      }
+    },
+    "ack_retryable": {
+      "protocol_version": 2,
+      "type": "ack",
+      "operation_id": "426addc6-2c30-4fa0-8c7a-7d8be9c3d022",
+      "result": {
+        "status": "retryable",
+        "revision": 5,
+        "code": "OUTCOME_UNKNOWN"
+      }
+    },
+    "ack_rejected": {
+      "protocol_version": 2,
+      "type": "ack",
+      "operation_id": "426addc6-2c30-4fa0-8c7a-7d8be9c3d022",
+      "result": {
+        "status": "rejected",
+        "revision": 5,
+        "code": "CARD_LEASE_HELD"
+      }
+    },
+    "error": {
+      "protocol_version": 2,
+      "type": "error",
+      "code": "INVALID_MESSAGE"
+    },
+    "board_commit": {
+      "protocol_version": 2,
+      "type": "delta",
+      "epoch": "3a913b61-51c5-46a9-95da-33b1869ef70a",
+      "seq": 7,
+      "revision": 5,
+      "set": {},
+      "unset": [],
+      "board_upsert": [
+        {
+          "id": "7524900f-b6db-41ea-81e2-b6035ba0b4ff",
+          "kind": "stroke",
+          "version": 1,
+          "payload": {
+            "points": [
+              {
+                "x": 5,
+                "y": 10
+              },
+              {
+                "x": 12,
+                "y": 18
+              }
+            ],
+            "width": 3,
+            "color": "default",
+            "author_id": "9ea629be-3b4c-4631-9394-d84d5877ce9a",
+            "revision": 5
+          }
+        }
+      ],
+      "board_remove": [],
+      "closed_gesture_ids": [
+        "7524900f-b6db-41ea-81e2-b6035ba0b4ff"
+      ],
+      "catalog_invalidated": false
+    },
+    "board_erase": {
+      "protocol_version": 2,
+      "type": "delta",
+      "epoch": "3a913b61-51c5-46a9-95da-33b1869ef70a",
+      "seq": 8,
+      "revision": 6,
+      "set": {},
+      "unset": [],
+      "board_upsert": [],
+      "board_remove": [
+        "7524900f-b6db-41ea-81e2-b6035ba0b4ff"
+      ],
+      "closed_gesture_ids": [],
+      "catalog_invalidated": false
+    },
+    "empty_personal_delta": {
+      "protocol_version": 2,
+      "type": "delta",
+      "epoch": "3a913b61-51c5-46a9-95da-33b1869ef70a",
+      "seq": 9,
+      "revision": 7,
+      "set": {},
+      "unset": [],
+      "board_upsert": [],
+      "board_remove": [],
+      "closed_gesture_ids": [],
+      "catalog_invalidated": false
+    },
+    "lobby_change": {
+      "protocol_version": 2,
+      "type": "delta",
+      "epoch": "3a913b61-51c5-46a9-95da-33b1869ef70a",
+      "seq": 1,
+      "revision": 0,
+      "set": {
+        "selected_case_id": "envelope-demo"
+      },
+      "unset": [],
+      "board_upsert": [],
+      "board_remove": [],
+      "closed_gesture_ids": [],
+      "catalog_invalidated": false
+    },
+    "intro": {
+      "protocol_version": 2,
+      "type": "delta",
+      "epoch": "3a913b61-51c5-46a9-95da-33b1869ef70a",
+      "seq": 2,
+      "revision": 1,
+      "set": {
+        "phase": "INTRO"
+      },
+      "unset": [
+        "code",
+        "member_id",
+        "selected_case_id"
+      ],
+      "board_upsert": [],
+      "board_remove": [],
+      "closed_gesture_ids": [],
+      "catalog_invalidated": false
+    },
+    "playing": {
+      "protocol_version": 2,
+      "type": "delta",
+      "epoch": "3a913b61-51c5-46a9-95da-33b1869ef70a",
+      "seq": 3,
+      "revision": 2,
+      "set": {
+        "phase": "PLAYING"
+      },
+      "unset": [],
+      "board_upsert": [],
+      "board_remove": [],
+      "closed_gesture_ids": [],
+      "catalog_invalidated": false
+    },
+    "discussion": {
+      "protocol_version": 2,
+      "type": "delta",
+      "epoch": "3a913b61-51c5-46a9-95da-33b1869ef70a",
+      "seq": 4,
+      "revision": 3,
+      "set": {
+        "phase": "DISCUSSION"
+      },
+      "unset": [],
+      "board_upsert": [],
+      "board_remove": [],
+      "closed_gesture_ids": [],
+      "catalog_invalidated": false
+    },
+    "answering": {
+      "protocol_version": 2,
+      "type": "delta",
+      "epoch": "3a913b61-51c5-46a9-95da-33b1869ef70a",
+      "seq": 5,
+      "revision": 4,
+      "set": {
+        "phase": "ANSWERING",
+        "questions": [
+          {
+            "id": "q1",
+            "text": "Где?",
+            "options": [
+              {
+                "id": "a",
+                "text": "На станции"
+              }
+            ]
+          }
+        ]
+      },
+      "unset": [],
+      "board_upsert": [],
+      "board_remove": [],
+      "closed_gesture_ids": [],
+      "catalog_invalidated": false
+    },
+    "review": {
+      "protocol_version": 2,
+      "type": "delta",
+      "epoch": "3a913b61-51c5-46a9-95da-33b1869ef70a",
+      "seq": 6,
+      "revision": 5,
+      "set": {
+        "phase": "REVIEW",
+        "private": {
+          "hand": [],
+          "assets": [],
+          "answer_key": [
+            {
+              "id": "q1",
+              "correct_option_id": "a",
+              "explanation": "Станция упоминалась.",
+              "evidence_card_ids": [
+                "c1"
+              ]
+            }
+          ]
+        }
+      },
+      "unset": [],
+      "board_upsert": [],
+      "board_remove": [],
+      "closed_gesture_ids": [],
+      "catalog_invalidated": false
+    },
+    "results": {
+      "protocol_version": 2,
+      "type": "delta",
+      "epoch": "3a913b61-51c5-46a9-95da-33b1869ef70a",
+      "seq": 7,
+      "revision": 6,
+      "set": {
+        "phase": "RESULTS",
+        "answer_key": [],
+        "private": {
+          "hand": [],
+          "assets": []
+        },
+        "result": {
+          "score": 0
+        }
+      },
+      "unset": [],
+      "board_upsert": [],
+      "board_remove": [],
+      "closed_gesture_ids": [],
+      "catalog_invalidated": false
+    },
+    "finished": {
+      "protocol_version": 2,
+      "type": "delta",
+      "epoch": "3a913b61-51c5-46a9-95da-33b1869ef70a",
+      "seq": 8,
+      "revision": 7,
+      "set": {
+        "phase": "FINISHED"
+      },
+      "unset": [],
+      "board_upsert": [],
+      "board_remove": [],
+      "closed_gesture_ids": [],
+      "catalog_invalidated": false
+    },
+    "catalog_only_import": {
+      "protocol_version": 2,
+      "type": "delta",
+      "epoch": "3a913b61-51c5-46a9-95da-33b1869ef70a",
+      "seq": 2,
+      "revision": 0,
+      "set": {},
+      "unset": [],
+      "board_upsert": [],
+      "board_remove": [],
+      "closed_gesture_ids": [],
+      "catalog_invalidated": true
+    }
+  },
+  "snapshot": {
+    "bootstrap": {
+      "protocol_version": 2,
+      "epoch": "3a913b61-51c5-46a9-95da-33b1869ef70a",
+      "seq": 0,
+      "revision": 0,
+      "view": {
+        "code": "ABCD",
+        "member_id": "9ea629be-3b4c-4631-9394-d84d5877ce9a",
+        "selected_case_id": null,
+        "host_id": "9ea629be-3b4c-4631-9394-d84d5877ce9a",
+        "players": [
+          {
+            "id": "9ea629be-3b4c-4631-9394-d84d5877ce9a",
+            "nickname": "Сыщик",
+            "seat": 0
+          }
+        ],
+        "phase": "LOBBY",
+        "revision": 0
+      }
+    }
+  }
+}

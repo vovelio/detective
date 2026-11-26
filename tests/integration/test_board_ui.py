@@ -153,7 +153,11 @@ async def test_two_player_board_drag_tools_preview_and_recovery(
         {"x": card["x"] + 50, "y": card["y"] + 50},
         {"x": card["x"] + 120, "y": card["y"] + 110},
     )
-    assert await style(host) != initial_host and await style(guest) == initial_guest
+    assert await style(guest) == initial_guest
+    await ui.wait(
+        host,
+        f"document.querySelector('[data-testid=board-world]').style.transform!=={json.dumps(initial_host)}",
+    )
     grid_panned = await assert_grid(host)
     assert await grid(guest) == guest_grid
     moved_card = await ui.box(host, "[data-testid=board-card]")
@@ -187,10 +191,71 @@ async def test_two_player_board_drag_tools_preview_and_recovery(
         guest, "!!document.querySelector('[data-testid=cursor]').textContent.trim()"
     )
     await ui.button(host, "К центру")
+    await ui.wait(
+        host,
+        "document.querySelector('[data-testid=board-world]').style.transform.includes('scale(1)')",
+    )
     centered = await style(host)
     assert "scale(1)" in centered
     await ui.button(host, "К центру")
     assert await style(host) == centered
+    await tool(host, "Выбор")
+
+    # Middle button pans over a card while another tool remains selected.
+    await tool(host, "Карандаш")
+    card = await ui.box(host, "[data-testid=board-card]")
+    start = {"x": card["x"] + 50, "y": card["y"] + 50}
+    end = {"x": start["x"] + 64, "y": start["y"] + 36}
+    revision = await ui.revision(host)
+    await ui.mouse(host, "mousePressed", start, button="middle", buttons=4, clickCount=1)
+    await ui.mouse(host, "mouseMoved", end, button="middle", buttons=4)
+    await ui.mouse(host, "mouseReleased", end, button="middle", buttons=0, clickCount=1)
+    await ui.wait(
+        host,
+        f"document.querySelector('[data-testid=board-world]').style.transform!=={json.dumps(centered)}",
+    )
+    middle_card = await ui.box(host, "[data-testid=board-card]")
+    assert middle_card["x"] - card["x"] == pytest.approx(64)
+    assert middle_card["y"] - card["y"] == pytest.approx(36)
+    assert await ui.revision(host) == revision and await style(guest) == initial_guest
+    assert await ui.evaluate(
+        host,
+        "document.querySelector('button[aria-label=Карандаш]').getAttribute('aria-pressed')==='true'",
+    )
+    assert not await ui.evaluate(host, "!!document.querySelector('.board-drawings polyline')")
+    middle_camera = await style(host)
+    await ui.mouse(host, "mouseMoved", {"x": end["x"] + 40, "y": end["y"] + 40})
+    assert await style(host) == middle_camera
+    # Blur and a released middle button must stop capture even before pointerup.
+    for cancel in ("blur", "chord"):
+        await ui.mouse(host, "mousePressed", end, button="middle", buttons=4, clickCount=1)
+        assert await ui.evaluate(
+            host, "document.querySelector('[data-testid=board-viewport]').hasPointerCapture(1)"
+        )
+        if cancel == "blur":
+            await ui.evaluate(host, "window.dispatchEvent(new Event('blur'))")
+        else:
+            await ui.mouse(host, "mousePressed", end, button="left", buttons=5, clickCount=1)
+            await ui.mouse(host, "mouseReleased", end, button="middle", buttons=1, clickCount=1)
+        moved = {"x": end["x"] + 80, "y": end["y"] + 80}
+        await ui.mouse(host, "mouseMoved", moved, buttons=4 if cancel == "blur" else 1)
+        await ui.mouse(
+            host,
+            "mouseReleased",
+            moved,
+            button="middle" if cancel == "blur" else "left",
+            buttons=0,
+            clickCount=1,
+        )
+        assert await style(host) == middle_camera
+        assert not await ui.evaluate(
+            host, "document.querySelector('[data-testid=board-viewport]').hasPointerCapture(1)"
+        )
+    await ui.button(host, "К центру")
+    await ui.wait(
+        host,
+        f"document.querySelector('[data-testid=board-world]').style.transform==={json.dumps(centered)}",
+    )
     await tool(host, "Выбор")
 
     # Private ghost is local, no POST/revision/publication until release + confirmation.
@@ -265,7 +330,7 @@ async def test_two_player_board_drag_tools_preview_and_recovery(
 
     # Shared free arrow, pencil and note, followed by eraser of each annotation type.
     for label, testid, start, end in (
-        ("Стрелка", "board-arrow", {"x": 270, "y": 520}, {"x": 420, "y": 580}),
+        ("Стрелка", "board-arrow", {"x": 850, "y": 180}, {"x": 1050, "y": 220}),
         ("Карандаш", "board-stroke", {"x": 260, "y": 610}, {"x": 430, "y": 650}),
     ):
         await ui.ready(editor)
@@ -293,6 +358,11 @@ async def test_two_player_board_drag_tools_preview_and_recovery(
     )
     # Selection drags annotations without opening the note editor; endpoints move separately.
     await tool(editor, "Выбор")
+    await ui.click(editor, 'button[aria-label="Приблизить"]')
+    await ui.wait(
+        editor,
+        "document.querySelector('[data-testid=board-world]').style.transform.includes('scale(1.25)')",
+    )
     for selector in (
         "[data-testid=board-note]",
         "[data-testid=board-arrow] line:nth-child(2)",
@@ -303,6 +373,11 @@ async def test_two_player_board_drag_tools_preview_and_recovery(
         before = (await snapshot(editor))["board"]
         bounds = await ui.box(editor, selector)
         start = {"x": bounds["x"] + bounds["width"] / 2, "y": bounds["y"] + bounds["height"] / 2}
+        assert await ui.evaluate(
+            editor,
+            f"document.elementFromPoint({start['x']}, {start['y']})"
+            f"?.matches({json.dumps(selector)})",
+        ), (selector, start)
         revision = await ui.revision(editor)
         await ui.drag(editor, start, {"x": start["x"] + 35, "y": start["y"] - 20})
         await ui.wait_revision(other, revision + 1)
@@ -311,7 +386,7 @@ async def test_two_player_board_drag_tools_preview_and_recovery(
         old = next(o for o in before["objects"] if o["kind"] == kind)["payload"]
         new = next(o for o in after["objects"] if o["kind"] == kind)["payload"]
         if kind == "note":
-            assert new["x"] == old["x"] + 35 and new["y"] == old["y"] - 20
+            assert new["x"] == old["x"] + 28 and new["y"] == old["y"] - 16
             assert new["text"] == old["text"]
             assert await ui.evaluate(editor, "!document.querySelector('textarea')")
         else:
@@ -322,9 +397,14 @@ async def test_two_player_board_drag_tools_preview_and_recovery(
                     or f"arrow-{key}" in selector
                 )
                 assert new[key] == (
-                    {"x": old[key]["x"] + 35, "y": old[key]["y"] - 20} if moved else old[key]
-                )
+                    {"x": old[key]["x"] + 28, "y": old[key]["y"] - 16} if moved else old[key]
+                ), (selector, key, start, old, new)
         assert (await snapshot(editor))["board"] == after
+    await ui.click(editor, 'button[aria-label="Отдалить"]')
+    await ui.wait(
+        editor,
+        "document.querySelector('[data-testid=board-world]').style.transform.includes('scale(1)')",
+    )
     # Independent editors of the same note: stale object version is explicit, draft retained.
     await ui.ready(editor)
     await tool(editor, "Выбор")

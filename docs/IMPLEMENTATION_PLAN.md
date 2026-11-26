@@ -1,6 +1,6 @@
 # План модернизации
 
-[Техническое задание](MODERNIZATION_SPEC.txt) · [Статус](PROGRESS.md) · [Исходные измерения](BENCHMARKS.md) · [Архитектура](ARCHITECTURE.md) · [Проект протокола](PROTOCOL_V2.md)
+[Техническое задание](MODERNIZATION_SPEC.txt) · [Статус](PROGRESS.md) · [Исходные измерения](BENCHMARKS.md) · [Архитектура](ARCHITECTURE.md) · [Контракт протокола](PROTOCOL_V2.md)
 
 ## Граф работ
 

@@ -1,0 +1,2551 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Detective protocol v2",
+  "$comment": "Validate each direction against its matching $defs entry.",
+  "$defs": {
+    "view_selected_case_id": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "view_players": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/uuid"
+          },
+          "nickname": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          },
+          "seat": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "hand_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "id",
+          "nickname"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0,
+      "maxItems": 8
+    },
+    "view_active_player_id": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "view_turn_order": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/uuid"
+      },
+      "minItems": 0,
+      "maxItems": 8
+    },
+    "view_answer_key": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "correct_option_id": {
+            "enum": [
+              "a",
+              "b",
+              "c",
+              "d",
+              "e"
+            ]
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "evidence_card_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "minItems": 0,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "id",
+          "correct_option_id",
+          "explanation",
+          "evidence_card_ids"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0,
+      "maxItems": 8
+    },
+    "view_answers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "question_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "option_id": {
+            "oneOf": [
+              {
+                "enum": [
+                  "a",
+                  "b",
+                  "c",
+                  "d",
+                  "e"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reviewed_correct": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "question_id",
+          "option_id"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0,
+      "maxItems": 8
+    },
+    "view_assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "alt": {
+            "type": "string"
+          },
+          "mime": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "id",
+          "alt",
+          "mime",
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0,
+      "maxItems": 1024
+    },
+    "view_published": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "card": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "title": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "blocks": {
+                "type": "array"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "blocks"
+            ],
+            "additionalProperties": false
+          },
+          "position": {
+            "$ref": "#/$defs/point"
+          }
+        },
+        "required": [
+          "card",
+          "position"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0,
+      "maxItems": 100
+    },
+    "view_finish_proposed_by": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "point": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "y": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "additionalProperties": false
+    },
+    "eraser_sample": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "y": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 1000000
+        },
+        "radius": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1000
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "radius"
+      ],
+      "additionalProperties": false
+    },
+    "stroke_segment": {
+      "type": "object",
+      "properties": {
+        "object_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/point"
+          },
+          "minItems": 2,
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "object_id",
+        "points"
+      ],
+      "additionalProperties": false
+    },
+    "board_object": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^card:.{2,100}$"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "kind": {
+              "const": "card_position"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "card_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "x": {
+                  "type": "number",
+                  "minimum": -1000000,
+                  "maximum": 1000000
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": -1000000,
+                  "maximum": 1000000
+                },
+                "rotation": {
+                  "type": "number",
+                  "minimum": 0,
+                  "exclusiveMaximum": 360
+                }
+              },
+              "required": [
+                "card_id",
+                "x",
+                "y",
+                "rotation"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "id",
+            "version",
+            "kind",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "kind": {
+              "const": "stroke"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "points": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/point"
+                  },
+                  "minItems": 2,
+                  "maxItems": 256
+                },
+                "author_id": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "color": {
+                  "oneOf": [
+                    {
+                      "const": "default"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^#[0-9A-Fa-f]{6}$"
+                    }
+                  ]
+                },
+                "width": {
+                  "const": 3
+                },
+                "revision": {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "points",
+                "author_id",
+                "color",
+                "width",
+                "revision"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "id",
+            "version",
+            "kind",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "kind": {
+              "const": "arrow"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "$ref": "#/$defs/point"
+                },
+                "to": {
+                  "$ref": "#/$defs/point"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "id",
+            "version",
+            "kind",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "kind": {
+              "const": "note"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "minimum": -1000000,
+                  "maximum": 1000000
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": -1000000,
+                  "maximum": 1000000
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "id",
+            "version",
+            "kind",
+            "payload"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "command_data": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "start"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "begin_play"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "propose_finish"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "confirm_finish"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "submit_answers"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "finish_game"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "play_card"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "card_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "mode": {
+                  "enum": [
+                    "reveal",
+                    "discard"
+                  ]
+                },
+                "confirmed": {
+                  "type": "boolean"
+                },
+                "x": {
+                  "oneOf": [
+                    {
+                      "type": "number",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "y": {
+                  "oneOf": [
+                    {
+                      "type": "number",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "card_id",
+                "mode",
+                "confirmed"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "answer"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "question_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "option_id": {
+                  "enum": [
+                    "a",
+                    "b",
+                    "c",
+                    "d",
+                    "e"
+                  ]
+                }
+              },
+              "required": [
+                "question_id",
+                "option_id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "review_answer"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "question_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "correct": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "question_id",
+                "correct"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "board_mutation"
+            },
+            "payload": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "card_transform"
+                    },
+                    "card_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "x": {
+                      "type": "number",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    },
+                    "y": {
+                      "type": "number",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    },
+                    "rotation": {
+                      "type": "number"
+                    },
+                    "expected_version": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "card_id",
+                    "x",
+                    "y",
+                    "rotation",
+                    "expected_version"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "stroke_create"
+                    },
+                    "object_id": {
+                      "$ref": "#/$defs/uuid"
+                    },
+                    "points": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/point"
+                      },
+                      "minItems": 2,
+                      "maxItems": 256
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "object_id",
+                    "points"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "arrow_create"
+                    },
+                    "object_id": {
+                      "$ref": "#/$defs/uuid"
+                    },
+                    "from": {
+                      "$ref": "#/$defs/point"
+                    },
+                    "to": {
+                      "$ref": "#/$defs/point"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "object_id",
+                    "from",
+                    "to"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "arrow_update"
+                    },
+                    "object_id": {
+                      "$ref": "#/$defs/uuid"
+                    },
+                    "expected_version": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "from": {
+                      "$ref": "#/$defs/point"
+                    },
+                    "to": {
+                      "$ref": "#/$defs/point"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "object_id",
+                    "expected_version",
+                    "from",
+                    "to"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "note_create"
+                    },
+                    "object_id": {
+                      "$ref": "#/$defs/uuid"
+                    },
+                    "x": {
+                      "type": "number",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    },
+                    "y": {
+                      "type": "number",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "object_id",
+                    "x",
+                    "y",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "note_update"
+                    },
+                    "object_id": {
+                      "$ref": "#/$defs/uuid"
+                    },
+                    "expected_version": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "x": {
+                      "type": "number",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    },
+                    "y": {
+                      "type": "number",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "object_id",
+                    "expected_version",
+                    "x",
+                    "y",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "const": "object_delete"
+                    },
+                    "object_id": {
+                      "$ref": "#/$defs/uuid"
+                    },
+                    "expected_version": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "object_id",
+                    "expected_version"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "stroke.end"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "segments": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/stroke_segment"
+                  },
+                  "minItems": 1,
+                  "maxItems": 16
+                }
+              },
+              "required": [
+                "segments"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "const": "eraser.end"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "gesture_id": {
+                  "$ref": "#/$defs/uuid"
+                },
+                "samples": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/eraser_sample"
+                  },
+                  "minItems": 1,
+                  "maxItems": 1024
+                }
+              },
+              "required": [
+                "gesture_id",
+                "samples"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "payload"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "preview_data": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "const": "cursor"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "minimum": -1000000,
+                  "maximum": 1000000
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": -1000000,
+                  "maximum": 1000000
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "const": "card.transform"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "card_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "x": {
+                  "type": "number",
+                  "minimum": -1000000,
+                  "maximum": 1000000
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": -1000000,
+                  "maximum": 1000000
+                },
+                "rotation": {
+                  "type": "number"
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "card_id",
+                "x",
+                "y",
+                "rotation",
+                "version"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "const": "card.cancel"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "card_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "card_id",
+                "version"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "const": "arrow.preview"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "object_id": {
+                  "$ref": "#/$defs/uuid"
+                },
+                "from": {
+                  "$ref": "#/$defs/point"
+                },
+                "to": {
+                  "$ref": "#/$defs/point"
+                }
+              },
+              "required": [
+                "object_id",
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "const": "stroke.begin"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "object_id": {
+                  "$ref": "#/$defs/uuid"
+                },
+                "point": {
+                  "$ref": "#/$defs/point"
+                }
+              },
+              "required": [
+                "object_id",
+                "point"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "const": "stroke.append"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "object_id": {
+                  "$ref": "#/$defs/uuid"
+                },
+                "offset": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4095
+                },
+                "points": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/point"
+                  },
+                  "minItems": 1,
+                  "maxItems": 32
+                }
+              },
+              "required": [
+                "object_id",
+                "offset",
+                "points"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "const": "stroke.cancel"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "object_id": {
+                  "$ref": "#/$defs/uuid"
+                }
+              },
+              "required": [
+                "object_id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "const": "eraser.begin"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "gesture_id": {
+                  "$ref": "#/$defs/uuid"
+                },
+                "sample": {
+                  "$ref": "#/$defs/eraser_sample"
+                }
+              },
+              "required": [
+                "gesture_id",
+                "sample"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "const": "eraser.append"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "gesture_id": {
+                  "$ref": "#/$defs/uuid"
+                },
+                "offset": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1023
+                },
+                "samples": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/eraser_sample"
+                  },
+                  "minItems": 1,
+                  "maxItems": 32
+                }
+              },
+              "required": [
+                "gesture_id",
+                "offset",
+                "samples"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event",
+            "payload"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "const": "eraser.cancel"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "gesture_id": {
+                  "$ref": "#/$defs/uuid"
+                }
+              },
+              "required": [
+                "gesture_id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event",
+            "payload"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "client_frame": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 2
+            },
+            "type": {
+              "const": "ping"
+            }
+          },
+          "required": [
+            "protocol_version",
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 2
+            },
+            "type": {
+              "const": "pong"
+            }
+          },
+          "required": [
+            "protocol_version",
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 2
+            },
+            "type": {
+              "const": "resume"
+            },
+            "epoch": {
+              "$ref": "#/$defs/uuid"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "protocol_version",
+            "type",
+            "epoch",
+            "seq",
+            "revision"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 2
+            },
+            "type": {
+              "const": "command"
+            },
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "expected_revision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "data": {
+              "$ref": "#/$defs/command_data"
+            }
+          },
+          "required": [
+            "protocol_version",
+            "type",
+            "operation_id",
+            "expected_revision",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 2
+            },
+            "type": {
+              "const": "preview"
+            },
+            "stream_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "data": {
+              "$ref": "#/$defs/preview_data"
+            }
+          },
+          "required": [
+            "protocol_version",
+            "type",
+            "stream_id",
+            "seq",
+            "data"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "server_frame": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 2
+            },
+            "type": {
+              "const": "ping"
+            }
+          },
+          "required": [
+            "protocol_version",
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 2
+            },
+            "type": {
+              "const": "pong"
+            }
+          },
+          "required": [
+            "protocol_version",
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 2
+            },
+            "type": {
+              "const": "hello"
+            },
+            "member_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "epoch": {
+              "$ref": "#/$defs/uuid"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "heartbeat_seconds": {
+              "const": 15
+            }
+          },
+          "required": [
+            "protocol_version",
+            "type",
+            "member_id",
+            "epoch",
+            "seq",
+            "revision",
+            "heartbeat_seconds"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 2
+            },
+            "type": {
+              "const": "synced"
+            },
+            "epoch": {
+              "$ref": "#/$defs/uuid"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "protocol_version",
+            "type",
+            "epoch",
+            "seq",
+            "revision"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 2
+            },
+            "type": {
+              "const": "sync_required"
+            },
+            "epoch": {
+              "$ref": "#/$defs/uuid"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "reason": {
+              "enum": [
+                "history_gap",
+                "epoch_changed",
+                "invalid_cursor",
+                "backpressure",
+                "delta_too_large"
+              ]
+            }
+          },
+          "required": [
+            "protocol_version",
+            "type",
+            "epoch",
+            "seq",
+            "revision",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 2
+            },
+            "type": {
+              "const": "ack"
+            },
+            "operation_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "result": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "const": "committed"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "revision"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "const": "rejected"
+                    },
+                    "code": {
+                      "enum": [
+                        "ACTION_ID_REUSED",
+                        "REVISION_CONFLICT",
+                        "BOARD_VERSION_CONFLICT",
+                        "BOARD_TARGET_INVALID",
+                        "BOARD_PHASE_INVALID",
+                        "BOARD_LIMIT",
+                        "BOARD_OBJECT_EXISTS",
+                        "GAME_NOT_STARTED",
+                        "GAME_ALREADY_STARTED",
+                        "HOST_ONLY",
+                        "INVALID_REQUEST",
+                        "INVALID_PLAYERS",
+                        "INVALID_PLAYER_COUNT",
+                        "CASE_REQUIRED",
+                        "NOT_YOUR_TURN",
+                        "CARD_NOT_IN_HAND",
+                        "WRONG_PHASE",
+                        "ANSWERS_INCOMPLETE",
+                        "CARD_LEASE_HELD"
+                      ]
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "code",
+                    "revision"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "const": "retryable"
+                    },
+                    "code": {
+                      "enum": [
+                        "ROOM_BUSY",
+                        "OUTCOME_UNKNOWN",
+                        "BASELINE_REQUIRED"
+                      ]
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "code",
+                    "revision"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "protocol_version",
+            "type",
+            "operation_id",
+            "result"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 2
+            },
+            "type": {
+              "const": "delta"
+            },
+            "epoch": {
+              "$ref": "#/$defs/uuid"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "set": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "member_id": {
+                  "$ref": "#/$defs/uuid"
+                },
+                "host_id": {
+                  "$ref": "#/$defs/uuid"
+                },
+                "selected_case_id": {
+                  "$ref": "#/$defs/view_selected_case_id"
+                },
+                "game_id": {
+                  "$ref": "#/$defs/uuid"
+                },
+                "phase": {
+                  "enum": [
+                    "LOBBY",
+                    "INTRO",
+                    "PLAYING",
+                    "DISCUSSION",
+                    "ANSWERING",
+                    "REVIEW",
+                    "RESULTS",
+                    "FINISHED"
+                  ]
+                },
+                "players": {
+                  "$ref": "#/$defs/view_players"
+                },
+                "active_player_id": {
+                  "$ref": "#/$defs/view_active_player_id"
+                },
+                "turn_order": {
+                  "$ref": "#/$defs/view_turn_order"
+                },
+                "deck_count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                },
+                "discarded_count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                },
+                "case": {
+                  "type": "object"
+                },
+                "intro": {
+                  "type": "object"
+                },
+                "solution": {
+                  "type": "object"
+                },
+                "result": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "private": {
+                  "type": "object",
+                  "properties": {
+                    "hand": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "blocks": {
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "blocks"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "minItems": 0,
+                      "maxItems": 100
+                    },
+                    "assets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "alt": {
+                            "type": "string"
+                          },
+                          "mime": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "path": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 512
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "alt",
+                          "mime",
+                          "path"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "minItems": 0,
+                      "maxItems": 1024
+                    },
+                    "answer_key": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "correct_option_id": {
+                            "enum": [
+                              "a",
+                              "b",
+                              "c",
+                              "d",
+                              "e"
+                            ]
+                          },
+                          "explanation": {
+                            "type": "string"
+                          },
+                          "evidence_card_ids": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            },
+                            "minItems": 0,
+                            "maxItems": 100
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "correct_option_id",
+                          "explanation",
+                          "evidence_card_ids"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "minItems": 0,
+                      "maxItems": 8
+                    },
+                    "reviewed_answers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "question_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "reviewed_correct": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "question_id",
+                          "reviewed_correct"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "minItems": 0,
+                      "maxItems": 8
+                    }
+                  },
+                  "required": [
+                    "hand",
+                    "assets"
+                  ],
+                  "additionalProperties": false
+                },
+                "answer_key": {
+                  "$ref": "#/$defs/view_answer_key"
+                },
+                "answers": {
+                  "$ref": "#/$defs/view_answers"
+                },
+                "assets": {
+                  "$ref": "#/$defs/view_assets"
+                },
+                "published": {
+                  "$ref": "#/$defs/view_published"
+                },
+                "questions": {
+                  "type": "array"
+                },
+                "cards": {
+                  "type": "array"
+                },
+                "discarded": {
+                  "type": "array"
+                },
+                "finish_proposed_by": {
+                  "$ref": "#/$defs/view_finish_proposed_by"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "unset": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "code",
+                  "member_id",
+                  "host_id",
+                  "selected_case_id",
+                  "game_id",
+                  "phase",
+                  "players",
+                  "active_player_id",
+                  "turn_order",
+                  "deck_count",
+                  "discarded_count",
+                  "case",
+                  "intro",
+                  "solution",
+                  "result",
+                  "private",
+                  "answer_key",
+                  "answers",
+                  "assets",
+                  "published",
+                  "questions",
+                  "cards",
+                  "discarded",
+                  "finish_proposed_by"
+                ]
+              },
+              "maxItems": 24,
+              "uniqueItems": true
+            },
+            "board_upsert": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/board_object"
+              },
+              "minItems": 0,
+              "maxItems": 512
+            },
+            "board_remove": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/uuid"
+              },
+              "minItems": 0,
+              "maxItems": 512
+            },
+            "closed_gesture_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/uuid"
+              },
+              "minItems": 0,
+              "maxItems": 16
+            },
+            "catalog_invalidated": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "protocol_version",
+            "type",
+            "epoch",
+            "seq",
+            "revision",
+            "set",
+            "unset",
+            "board_upsert",
+            "board_remove",
+            "closed_gesture_ids",
+            "catalog_invalidated"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 2
+            },
+            "type": {
+              "const": "preview"
+            },
+            "member_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "stream_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "data": {
+              "$ref": "#/$defs/preview_data"
+            }
+          },
+          "required": [
+            "protocol_version",
+            "type",
+            "member_id",
+            "stream_id",
+            "seq",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 2
+            },
+            "type": {
+              "const": "presence"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "players": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "member_id": {
+                    "$ref": "#/$defs/uuid"
+                  },
+                  "online": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "member_id",
+                  "online"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 0,
+              "maxItems": 8
+            }
+          },
+          "required": [
+            "protocol_version",
+            "type",
+            "seq",
+            "players"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": 2
+            },
+            "type": {
+              "const": "error"
+            },
+            "code": {
+              "enum": [
+                "INVALID_MESSAGE",
+                "RATE_LIMITED",
+                "SYNC_REQUIRED"
+              ]
+            }
+          },
+          "required": [
+            "protocol_version",
+            "type",
+            "code"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "snapshot": {
+      "type": "object",
+      "properties": {
+        "protocol_version": {
+          "const": 2
+        },
+        "epoch": {
+          "$ref": "#/$defs/uuid"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "view": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "member_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "host_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "selected_case_id": {
+              "$ref": "#/$defs/view_selected_case_id"
+            },
+            "game_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "phase": {
+              "enum": [
+                "LOBBY",
+                "INTRO",
+                "PLAYING",
+                "DISCUSSION",
+                "ANSWERING",
+                "REVIEW",
+                "RESULTS",
+                "FINISHED"
+              ]
+            },
+            "players": {
+              "$ref": "#/$defs/view_players"
+            },
+            "active_player_id": {
+              "$ref": "#/$defs/view_active_player_id"
+            },
+            "turn_order": {
+              "$ref": "#/$defs/view_turn_order"
+            },
+            "deck_count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "discarded_count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "case": {
+              "type": "object"
+            },
+            "intro": {
+              "type": "object"
+            },
+            "solution": {
+              "type": "object"
+            },
+            "result": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "private": {
+              "type": "object",
+              "properties": {
+                "hand": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "blocks": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "title",
+                      "blocks"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 0,
+                  "maxItems": 100
+                },
+                "assets": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "alt": {
+                        "type": "string"
+                      },
+                      "mime": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "path": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "alt",
+                      "mime",
+                      "path"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 0,
+                  "maxItems": 1024
+                },
+                "answer_key": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "correct_option_id": {
+                        "enum": [
+                          "a",
+                          "b",
+                          "c",
+                          "d",
+                          "e"
+                        ]
+                      },
+                      "explanation": {
+                        "type": "string"
+                      },
+                      "evidence_card_ids": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "minItems": 0,
+                        "maxItems": 100
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "correct_option_id",
+                      "explanation",
+                      "evidence_card_ids"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 0,
+                  "maxItems": 8
+                },
+                "reviewed_answers": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "question_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "reviewed_correct": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "question_id",
+                      "reviewed_correct"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 0,
+                  "maxItems": 8
+                }
+              },
+              "required": [
+                "hand",
+                "assets"
+              ],
+              "additionalProperties": false
+            },
+            "answer_key": {
+              "$ref": "#/$defs/view_answer_key"
+            },
+            "answers": {
+              "$ref": "#/$defs/view_answers"
+            },
+            "assets": {
+              "$ref": "#/$defs/view_assets"
+            },
+            "published": {
+              "$ref": "#/$defs/view_published"
+            },
+            "questions": {
+              "type": "array"
+            },
+            "cards": {
+              "type": "array"
+            },
+            "discarded": {
+              "type": "array"
+            },
+            "finish_proposed_by": {
+              "$ref": "#/$defs/view_finish_proposed_by"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "board": {
+              "type": "object",
+              "properties": {
+                "objects": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/board_object"
+                  },
+                  "minItems": 0,
+                  "maxItems": 1536
+                }
+              },
+              "required": [
+                "objects"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "host_id",
+            "phase",
+            "players",
+            "revision"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "protocol_version",
+        "epoch",
+        "seq",
+        "revision",
+        "view"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

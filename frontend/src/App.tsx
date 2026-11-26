@@ -3,6 +3,7 @@ import { isGame } from "./contracts";
 import { SessionController } from "./session";
 import { Home, Lobby, Game } from "./screens";
 import { ConfirmDialog, type Confirmation } from "./components/Dialog";
+import { ThemeControl } from "./components/ThemeControl";
 
 export function App({ controller }: { controller: SessionController }) {
   const state = useSyncExternalStore(
@@ -56,6 +57,7 @@ export function App({ controller }: { controller: SessionController }) {
           </span>
         </a>
         <div className="header-right">
+          {!game && <ThemeControl />}
           {state.room && (
             <>
               <span className="room-label">Комната {state.room.code}</span>
