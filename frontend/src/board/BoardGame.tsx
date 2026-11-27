@@ -54,7 +54,7 @@ type Drag =
       current: Point;
       endpoint?: "from" | "to";
     }
-  | { kind: "stroke"; points: Point[] }
+  | { kind: "stroke"; id: string; points: Point[] }
   | { kind: "arrow"; from: Point; to: Point };
 type Position = CardTransform & { version: number };
 const editablePhases = ["INTRO", "PLAYING", "DISCUSSION"];
@@ -126,6 +126,23 @@ export function BoardGame({
   const final = !editablePhases.includes(game.phase);
   const assets = [...game.assets, ...game.private.assets];
   const objects = game.board?.objects ?? [];
+  const strokes = [
+    ...objects.flatMap((object) =>
+      object.kind === "stroke"
+        ? [{ id: object.id, points: object.payload.points, object }]
+        : [],
+    ),
+    ...state.optimisticStrokes.map((stroke) => ({
+      id: stroke.object_id,
+      points: stroke.points,
+      object: null,
+    })),
+    ...(drag?.kind === "stroke" &&
+    !state.optimisticStrokes.some((stroke) => stroke.object_id === drag.id) &&
+    !objects.some((object) => object.id === drag.id)
+      ? [{ id: drag.id, points: drag.points, object: null }]
+      : []),
+  ];
   const positions: Record<string, Position> = {};
   for (const item of game.published)
     positions[item.card.id] = { ...item.position, rotation: 0, version: 0 };
@@ -388,7 +405,7 @@ export function BoardGame({
       setDrag({ kind: "arrow", from: p, to: p });
     } else if (tool === "pencil" && editable) {
       capture(event);
-      setDrag({ kind: "stroke", points: [p] });
+      setDrag({ kind: "stroke", id: crypto.randomUUID(), points: [p] });
     } else {
       setSelected(null);
       startPan(event);
@@ -561,7 +578,7 @@ export function BoardGame({
     if (active.kind === "stroke" && active.points.length > 1 && editable)
       mutate({
         op: "stroke_create",
-        object_id: crypto.randomUUID(),
+        object_id: active.id,
         points: active.points,
       });
   }
@@ -631,30 +648,30 @@ export function BoardGame({
                 <path d="M0,0 L8,4 L0,8 z" fill="currentColor" />
               </marker>
             </defs>
-            {objects
-              .filter((o) => o.kind === "stroke")
-              .map((o) => {
-                const p = o.payload as { points: Point[] };
-                return (
-                  <polyline
-                    key={o.id}
-                    data-board-object
-                    data-testid="board-stroke"
-                    data-object-id={o.id}
-                    points={p.points.map((p) => `${p.x},${p.y}`).join(" ")}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                    onPointerDown={(e) => {
-                      if (tool !== "pan" && tool !== "arrow") {
-                        e.stopPropagation();
-                        erase(o);
+            {strokes.map(({ id, points, object }) => (
+              <polyline
+                key={id}
+                data-board-object={object ? true : undefined}
+                data-testid={object ? "board-stroke" : "board-stroke-preview"}
+                data-object-id={id}
+                points={points.map((p) => `${p.x},${p.y}`).join(" ")}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3"
+                strokeLinecap="round"
+                style={object ? undefined : { pointerEvents: "none" }}
+                onPointerDown={
+                  object
+                    ? (e) => {
+                        if (tool !== "pan" && tool !== "arrow") {
+                          e.stopPropagation();
+                          erase(object);
+                        }
                       }
-                    }}
-                  />
-                );
-              })}
+                    : undefined
+                }
+              />
+            ))}
             {objects
               .filter((o) => o.kind === "arrow")
               .map((o) => {
@@ -727,15 +744,6 @@ export function BoardGame({
                 stroke="currentColor"
                 strokeWidth="3"
                 markerEnd="url(#arrowhead)"
-              />
-            )}
-
-            {drag?.kind === "stroke" && (
-              <polyline
-                points={drag.points.map((p) => `${p.x},${p.y}`).join(" ")}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3"
               />
             )}
           </svg>

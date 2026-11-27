@@ -329,18 +329,94 @@ async def test_two_player_board_drag_tools_preview_and_recovery(
     assert await style(editor, selector) == await style(other, selector)
 
     # Shared free arrow, pencil and note, followed by eraser of each annotation type.
-    for label, testid, start, end in (
-        ("Стрелка", "board-arrow", {"x": 850, "y": 180}, {"x": 1050, "y": 220}),
-        ("Карандаш", "board-stroke", {"x": 260, "y": 610}, {"x": 430, "y": 650}),
-    ):
-        await ui.ready(editor)
-        await tool(editor, label)
-        revision = await ui.revision(editor)
-        await ui.drag(editor, start, end)
-        await ui.wait_revision(other, revision + 1)
-        assert await ui.evaluate(
-            other, f"document.querySelectorAll('[data-testid={testid}]').length===1"
-        )
+    await ui.ready(editor)
+    await tool(editor, "Стрелка")
+    revision = await ui.revision(editor)
+    await ui.drag(editor, {"x": 850, "y": 180}, {"x": 1050, "y": 220})
+    await ui.wait_revision(other, revision + 1)
+    assert await ui.evaluate(
+        other, "document.querySelectorAll('[data-testid=board-arrow]').length===1"
+    )
+
+    # Control each v1 request in the editor only. The server and other tab stay real.
+    await ui.ready(editor)
+    await tool(editor, "Карандаш")
+    await ui.evaluate(
+        editor,
+        """window.realFetch = window.fetch;
+        window.strokeMode = 'reject';
+        window.strokeRequests = [];
+        window.fetch = async (url, options) => {
+          if (url.endsWith('/actions')) {
+            const {client_action_id, payload} = JSON.parse(options.body);
+            if (payload.op === 'stroke_create') {
+              strokeRequests.push({action: client_action_id, object: payload.object_id});
+              if (strokeMode === 'reject') {
+                await new Promise(resolve => window.releaseStrokePost = resolve);
+                return Response.json({error: {code: 'BOARD_LIMIT'}}, {status: 409});
+              }
+              if (strokeMode === 'offline') throw new TypeError('Synthetic network failure');
+              await new Promise(resolve => window.releaseStrokePost = resolve);
+            }
+          }
+          if (url.endsWith('/snapshot') && strokeMode === 'accept')
+            await new Promise(resolve => window.releaseStrokeSnapshot = resolve);
+          return realFetch(url, options);
+        }; true""",
+    )
+    revision = await ui.revision(editor)
+    stroke_start = {"x": 260, "y": 610}
+    stroke_end = {"x": 430, "y": 650}
+    stroke_preview = "document.querySelector('[data-testid=board-stroke-preview]')"
+    await ui.drag(editor, stroke_start, stroke_end, release=False)
+    await ui.evaluate(editor, f"window.previewNode = {stroke_preview}; true")
+    await ui.mouse(editor, "mouseReleased", stroke_end, button="left", buttons=0, clickCount=1)
+    await ui.wait(editor, "typeof window.releaseStrokePost === 'function'")
+    assert await ui.evaluate(
+        editor, f"!!previewNode && previewNode === {stroke_preview} && previewNode.isConnected"
+    )
+    assert await ui.evaluate(editor, "previewNode.dataset.objectId === strokeRequests[0].object")
+    await ui.evaluate(editor, "releaseStrokePost(); true")
+    await ui.wait(editor, f"!{stroke_preview} && !!document.querySelector('[role=alert]')")
+    assert await ui.revision(other) == revision
+    await ui.click(editor, '[aria-label="Закрыть сообщение"]')
+
+    # A missing response retains the same request & SVG node for retry.
+    await ui.evaluate(editor, "strokeMode = 'offline'; true")
+    await ui.drag(editor, stroke_start, stroke_end, release=False)
+    await ui.evaluate(editor, f"window.previewNode = {stroke_preview}; true")
+    await ui.mouse(editor, "mouseReleased", stroke_end, button="left", buttons=0, clickCount=1)
+    await ui.wait(editor, "strokeRequests.length===2 && !!document.querySelector('[role=alert]')")
+    assert await ui.evaluate(
+        editor, f"!!previewNode && previewNode === {stroke_preview} && previewNode.isConnected"
+    )
+    await ui.evaluate(editor, "strokeMode = 'accept'; window.releaseStrokePost = null; true")
+    await ui.button(editor, "Повторить сохранённый запрос")
+    await ui.wait(editor, "typeof window.releaseStrokePost === 'function'")
+    assert await ui.evaluate(
+        editor,
+        "strokeRequests[1].action === strokeRequests[2].action && "
+        "strokeRequests[1].object === strokeRequests[2].object && "
+        "previewNode.dataset.objectId === strokeRequests[2].object",
+    )
+    await ui.evaluate(editor, "releaseStrokePost(); true")
+    await ui.wait_revision(other, revision + 1)
+    await ui.wait(
+        editor,
+        "typeof window.releaseStrokeSnapshot === 'function' && "
+        "!Array.from(document.querySelectorAll('.notices button'))"
+        ".some(button=>button.textContent.includes('Повторить сохранённый запрос'))",
+    )
+    assert await ui.revision(editor) == revision
+    assert await ui.evaluate(editor, f"previewNode === {stroke_preview} && previewNode.isConnected")
+    await ui.evaluate(editor, "window.fetch = realFetch; releaseStrokeSnapshot(); true")
+    await ui.wait_revision(editor, revision + 1)
+    assert await ui.evaluate(
+        editor, "document.querySelector('[data-testid=board-stroke]') === previewNode"
+    )
+    assert await ui.evaluate(
+        other, "document.querySelectorAll('[data-testid=board-stroke]').length===1"
+    )
     await ui.ready(editor)
     await tool(editor, "Заметка")
     await ui.mouse(

@@ -125,6 +125,41 @@ test("board intent restores exact object version and coordinates without credent
   assert.match(conflict.message, /не сохранено/);
 });
 
+test("only valid stored strokes can enter the optimistic board", () => {
+  const point = { x: 123.5, y: -1_000_000 };
+  const payload = {
+    op: "stroke_create",
+    object_id: "33333333-3333-4333-8333-333333333333",
+    points: [point, { x: -44, y: 1_000_000 }],
+  };
+  const stroke = {
+    ...pending,
+    body: { ...pending.body, type: "board_mutation", payload },
+  };
+  assert.deepEqual(restorePending(JSON.stringify(stroke)), stroke);
+  for (const overrides of [
+    { object_id: "bad-id" },
+    { object_id: undefined },
+    { points: undefined },
+    { points: {} },
+    { points: [point] },
+    { points: [point, null] },
+    { points: [point, { x: "123", y: 0 }] },
+    { points: [point, { x: 1_000_001, y: 0 }] },
+    { points: [point, { x: 0, y: Infinity }] },
+    { points: Array(257).fill(point) },
+  ])
+    assert.equal(
+      restorePending(
+        JSON.stringify({
+          ...stroke,
+          body: { ...stroke.body, payload: { ...payload, ...overrides } },
+        }),
+      ),
+      null,
+    );
+});
+
 test("case upload uses room multipart and CSRF without manually setting boundary", async () => {
   const seen: { input: string; init?: RequestInit }[] = [];
   const api = new ApiClient(async (input, init) => {

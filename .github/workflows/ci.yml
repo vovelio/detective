@@ -57,6 +57,38 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+  rust:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.1
+        env:
+          POSTGRES_USER: detective_test
+          POSTGRES_PASSWORD: disposable-ci-only
+          POSTGRES_DB: detective_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U detective_test -d detective_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+asyncpg://detective_test:disposable-ci-only@127.0.0.1:5432/detective_test
+      DETECTIVE_RUST_SESSION_TEST_DATABASE_URL: postgresql://detective_test:disposable-ci-only@127.0.0.1:5432/detective_test
+      PYTHONPATH: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - run: cargo +stable fmt --manifest-path backend-rust/Cargo.toml --check
+      - run: cargo +stable clippy --manifest-path backend-rust/Cargo.toml --locked --all-targets -- -D warnings
+      - run: cargo +stable test --manifest-path backend-rust/Cargo.toml --locked
+      - run: cargo +stable test --manifest-path backend-rust/Cargo.toml --locked -- --ignored
+      - run: cargo +stable build --manifest-path backend-rust/Cargo.toml --locked
+      - run: python -m pip install -r requirements-dev.lock
+      - run: python -m pip install --no-build-isolation --no-deps -e .
+      - run: DETECTIVE_RUST_BIN="$PWD/backend-rust/target/debug/detective-server" pytest -q tests/integration/test_rust_sessions.py
   production:
     runs-on: ubuntu-latest
     timeout-minutes: 25

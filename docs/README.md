@@ -51,7 +51,7 @@
 ## Модернизация
 
 - [Техническое задание](MODERNIZATION_SPEC.txt)
-- [План по волнам и владельцы модулей](IMPLEMENTATION_PLAN.md)
+- [Граф задач и владельцы модулей](IMPLEMENTATION_PLAN.md)
 - [Текущий статус](PROGRESS.md)
 - [Исходные измерения и диагностика](BENCHMARKS.md)
 - [Контракт протокола v2](PROTOCOL_V2.md)

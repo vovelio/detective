@@ -9,6 +9,7 @@ import type {
   ActionBody,
   CardPreview,
   ActionType,
+  BoardMutation,
   CaseInfo,
   ImportState,
   Payloads,
@@ -20,6 +21,17 @@ import { RoomSync, type ConnectionStatus } from "./realtime.ts";
 import { isGame } from "./contracts.ts";
 
 const PENDING_KEY = "detective.pendingAction.v1";
+type StrokeCreate = Extract<BoardMutation, { op: "stroke_create" }>;
+type OptimisticStroke = StrokeCreate & { committedRevision: number | null };
+
+function pendingStroke(pending: Pending | null): OptimisticStroke | null {
+  if (pending?.kind !== "action" || pending.body.type !== "board_mutation")
+    return null;
+  const { payload } = pending.body;
+  return payload.op === "stroke_create"
+    ? { ...payload, committedRevision: null }
+    : null;
+}
 export interface AppState {
   loading: boolean;
   rooms: RoomInfo[];
@@ -33,6 +45,7 @@ export interface AppState {
   previews: Record<string, CardPreview & { updatedAt: number }>;
   busy: boolean;
   pending: boolean;
+  optimisticStrokes: OptimisticStroke[];
   error: string | null;
   sessionLost: boolean;
   invitation: string;
@@ -51,6 +64,7 @@ export class SessionController {
     previews: {},
     busy: false,
     pending: false,
+    optimisticStrokes: [],
     error: null,
     sessionLost: false,
     invitation: "",
@@ -120,6 +134,7 @@ export class SessionController {
         online: {},
         cursors: {},
         previews: {},
+        optimisticStrokes: [],
         sessionLost: true,
         connection: "idle",
       });
@@ -171,6 +186,7 @@ export class SessionController {
       busy: false,
       importing: { status: "idle", message: "", issues: [] },
       connection: "connecting",
+      optimisticStrokes: [],
       error: null,
       online: {},
       cursors: {},
@@ -188,7 +204,12 @@ export class SessionController {
         (this.pending.memberId !== room.member_id || this.pending.code !== code)
       )
         this.pending = null;
-      this.update({ room, pending: this.pending !== null });
+      const stroke = pendingStroke(this.pending);
+      this.update({
+        room,
+        pending: this.pending !== null,
+        optimisticStrokes: stroke ? [stroke] : [],
+      });
       this.sync = new RoomSync({
         url: `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws/v1/rooms/${code}`,
         load: async (signal) => {
@@ -223,7 +244,30 @@ export class SessionController {
           return snapshot;
         },
         data: (snapshot) => {
-          if (generation === this.roomGeneration) this.update({ snapshot });
+          if (generation === this.roomGeneration) {
+            const previous = this.value.snapshot;
+            const sameGame =
+              isGame(snapshot) &&
+              (!previous ||
+                (isGame(previous) &&
+                  previous.game_id === snapshot.game_id &&
+                  previous.revision <= snapshot.revision));
+            this.update({
+              snapshot,
+              optimisticStrokes: sameGame
+                ? this.value.optimisticStrokes.filter(
+                    (stroke) =>
+                      (stroke.committedRevision === null ||
+                        stroke.committedRevision > snapshot.revision) &&
+                      !snapshot.board?.objects.some(
+                        (object) =>
+                          object.kind === "stroke" &&
+                          object.id === stroke.object_id,
+                      ),
+                  )
+                : [],
+            });
+          }
         },
         status: (connection) => {
           if (generation === this.roomGeneration) this.update({ connection });
@@ -276,6 +320,7 @@ export class SessionController {
           if (generation === this.roomGeneration) {
             this.update({
               snapshot: null,
+              optimisticStrokes: [],
               connection: "idle",
               online: {},
               cursors: {},
@@ -308,6 +353,7 @@ export class SessionController {
       cursors: {},
       previews: {},
       pending: false,
+      optimisticStrokes: [],
       busy: false,
       importing: { status: "idle", message: "", issues: [] },
     });
@@ -331,6 +377,7 @@ export class SessionController {
       previews: {},
       error: null,
       pending: false,
+      optimisticStrokes: [],
       busy: false,
       importing: { status: "idle", message: "", issues: [] },
     });
@@ -493,7 +540,13 @@ export class SessionController {
       });
       return;
     }
-    this.update({ pending: true });
+    const stroke = pendingStroke(this.pending);
+    this.update({
+      pending: true,
+      ...(stroke
+        ? { optimisticStrokes: [...this.value.optimisticStrokes, stroke] }
+        : {}),
+    });
     await this.retryPending();
   }
   async retryPending(): Promise<void> {
@@ -504,19 +557,42 @@ export class SessionController {
       pending.memberId !== this.value.room?.member_id
     )
       return;
+    const generation = this.roomGeneration;
+    const stroke = pendingStroke(pending);
     await this.operation(async () => {
       try {
-        await this.api.execute(pending);
+        const receipt = await this.api.execute(pending);
+        if (generation !== this.roomGeneration) return;
+        if (stroke) {
+          const revision = this.value.snapshot?.revision ?? -1;
+          this.update({
+            optimisticStrokes: this.value.optimisticStrokes.flatMap((item) =>
+              item.object_id !== stroke.object_id
+                ? [item]
+                : revision >= receipt.revision
+                  ? []
+                  : [{ ...item, committedRevision: receipt.revision }],
+            ),
+          });
+        }
         this.clearPending();
         this.sync?.invalidate();
       } catch (error) {
+        if (generation !== this.roomGeneration) return;
         if (
           error instanceof ApiError &&
           error.status < 500 &&
           error.status !== 401 &&
           error.status !== 403
-        )
+        ) {
+          if (stroke)
+            this.update({
+              optimisticStrokes: this.value.optimisticStrokes.filter(
+                (item) => item.object_id !== stroke.object_id,
+              ),
+            });
           this.clearPending();
+        }
         if (error instanceof ApiError) this.sync?.invalidate();
         throw error;
       }
@@ -530,13 +606,14 @@ export class SessionController {
   }
   private async operation(operation: () => Promise<void>): Promise<void> {
     if (this.value.busy) return;
+    const generation = this.roomGeneration;
     this.update({ busy: true, error: null });
     try {
       await operation();
     } catch (error) {
-      this.handleError(error);
+      if (generation === this.roomGeneration) this.handleError(error);
     } finally {
-      this.update({ busy: false });
+      if (generation === this.roomGeneration) this.update({ busy: false });
     }
   }
 }

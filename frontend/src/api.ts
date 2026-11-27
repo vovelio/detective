@@ -260,6 +260,28 @@ const actionNames = new Set<ActionBody["type"]>([
   "review_answer",
   "finish_game",
 ]);
+function validStoredStroke(payload: {
+  object_id: unknown;
+  points: unknown;
+}): boolean {
+  return (
+    typeof payload.object_id === "string" &&
+    /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(payload.object_id) &&
+    Array.isArray(payload.points) &&
+    payload.points.length >= 2 &&
+    payload.points.length <= 256 &&
+    payload.points.every(
+      (point) =>
+        point !== null &&
+        typeof point === "object" &&
+        typeof point.x === "number" &&
+        Math.abs(point.x) <= 1_000_000 &&
+        typeof point.y === "number" &&
+        Math.abs(point.y) <= 1_000_000,
+    )
+  );
+}
+
 export function restorePending(raw: string | null): Pending | null {
   try {
     const value = JSON.parse(raw ?? "null") as Partial<Pending> | null;
@@ -286,8 +308,15 @@ export function restorePending(raw: string | null): Pending | null {
       actionNames.has(body.type) &&
       typeof body.payload === "object" &&
       body.payload !== null
-    )
+    ) {
+      if (
+        body.type === "board_mutation" &&
+        body.payload.op === "stroke_create" &&
+        !validStoredStroke(body.payload)
+      )
+        return null;
       return value as Pending;
+    }
   } catch {
     /* An invalid browser intent is never sent. */
   }

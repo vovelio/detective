@@ -217,3 +217,37 @@ browser context; обычный профиль пользователя не з�
 Интерфейс уже реализован. Команды двух локальных терминалов, настройка Origin для Vite
 и полная браузерная проверка — [LOCAL_UI.md](LOCAL_UI.md). Backend по-прежнему запускается
 тем же python -m detective.api; отдельный HTTP-импорт/публичное развёртывание не добавлялись.
+
+## Локальная проверка Rust
+
+Для проверок параллельного сервера нужен Rust stable. Рабочее приложение по-прежнему
+запускается обычными командами FastAPI. Rust-слушатель доступен на loopback и по умолчанию
+обслуживает `/health/live` и `/health/ready`. Готовность требует доступной
+PostgreSQL и актуальной ревизии Alembic, сама команда запуска миграции не выполняет.
+
+```sh
+cargo test --manifest-path backend-rust/Cargo.toml --locked
+export DATABASE_URL="$TEST_DATABASE_URL"
+DETECTIVE_RUST_ADDR=127.0.0.1:8001 cargo run --manifest-path backend-rust/Cargo.toml --locked
+```
+
+Для временного кластера подготовьте отдельную схему по инструкциям выше и задайте
+`DATABASE_SCHEMA`. Пустая схема отвечает 503 на readiness. После миграции к
+текущему Alembic head проверка должна вернуть 200. SIGINT и SIGTERM завершают сервер
+с закрытием пула подключений.
+
+Совместимость анонимной сессии и списка комнат проверяет отдельный сценарий.
+Он создаёт временную схему из миграций и запускает оба API. Из корня репозитория:
+
+```sh
+cargo build --manifest-path backend-rust/Cargo.toml --locked
+export DETECTIVE_RUST_BIN="$PWD/backend-rust/target/debug/detective-server"
+PYTHONPATH="$PWD/backend" .venv/bin/pytest -q tests/integration/test_rust_sessions.py
+```
+
+Для этого сценария нужен `TEST_DATABASE_URL` с отдельной тестовой PostgreSQL.
+Сам Rust-адаптер анонимной сессии включается явным `DETECTIVE_RUST_SESSION_ORIGIN`
+с HTTP loopback origin и тем же `TOKEN_HASH_PEPPER`, что у FastAPI. Адаптер
+предназначен для локальной проверки cookie, CSRF и членства. Он принимает обычное
+тело JSON, отклоняет некорректный JSON и не включает production-режим HTTPS.
+Игровые HTTP/WS-маршруты по-прежнему обслуживает FastAPI.
