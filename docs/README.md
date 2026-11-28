@@ -15,7 +15,8 @@
 | --- | --- |
 | `PROJECT.md` | Цели, рамки, пользователи и ограничения |
 | `GAME_RULES.md` | Игровой автомат, ход, приватность, оценка |
-| `UI_SPEC.md` | Утверждённая схема экранов и поведения стола |
+| [UI_SPEC_FINAL.md](UI_SPEC_FINAL.md) | Согласованный интерфейс и действующие настройки доски |
+| [FRONTEND.md](FRONTEND.md) | Реализация темы, камеры и синхронизации |
 | `ARCHITECTURE.md` | Модули, данные, REST, WebSocket, безопасность |
 | `SCENARIO_FORMAT.md` | Канонический формат `.detective` |
 | `schema/detective-case.schema.json` | Машинная JSON Schema сценария |
