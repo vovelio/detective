@@ -1,3 +1,5 @@
+mod game_http;
+mod lobby_http;
 mod session_http;
 
 use std::{
@@ -8,7 +10,12 @@ use std::{
 };
 
 use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
-use detective_server::{room_memberships::RoomMemberships, session_store::SessionStore};
+use detective_server::{
+    game_snapshot::GameSnapshots, game_store::GameStore, lobby_store::LobbyStore,
+    room_memberships::RoomMemberships, session_store::SessionStore,
+};
+use game_http::GameHttp;
+use lobby_http::LobbyHttp;
 use serde_json::{Value, json};
 use session_http::SessionHttp;
 use sqlx::{
@@ -131,7 +138,22 @@ async fn run() -> Result<(), StartupError> {
             RoomMemberships::new(health.pool.clone(), &schema).map_err(|_| StartupError::Schema)?;
         let sessions =
             SessionHttp::new(&origin, pepper, store, memberships).ok_or(StartupError::Session)?;
-        app = app.merge(sessions.routes());
+        let game = GameHttp {
+            auth: sessions.clone(),
+            commands: GameStore::new(health.pool.clone(), &schema)
+                .map_err(|_| StartupError::Schema)?,
+            snapshots: GameSnapshots::new(health.pool.clone(), &schema)
+                .map_err(|_| StartupError::Schema)?,
+        };
+        let lobby = LobbyHttp {
+            auth: sessions.clone(),
+            lobby: LobbyStore::new(health.pool.clone(), &schema)
+                .map_err(|_| StartupError::Schema)?,
+        };
+        app = app
+            .merge(sessions.routes())
+            .merge(game.routes())
+            .merge(lobby.routes());
     }
 
     let listener = TcpListener::bind(listen)

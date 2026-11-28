@@ -97,12 +97,16 @@ fn check_ws_length(length: usize) -> Result<(), WireError> {
 }
 
 fn decode(bytes: &[u8], validator: &jsonschema::Validator) -> Result<Value, WireError> {
-    let UniqueJson(frame) = serde_json::from_slice(bytes).map_err(|_| WireError::InvalidJson)?;
+    let frame = parse_unique_json(bytes).map_err(|_| WireError::InvalidJson)?;
     if validator.is_valid(&frame) {
         Ok(frame)
     } else {
         Err(WireError::InvalidFrame)
     }
+}
+
+pub(crate) fn parse_unique_json(bytes: &[u8]) -> Result<Value, serde_json::Error> {
+    serde_json::from_slice(bytes).map(|UniqueJson(value)| value)
 }
 
 /// Reject repeated keys at any depth before schema validation. Deserializing

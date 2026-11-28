@@ -11,8 +11,8 @@ use axum::{
 };
 use detective_server::{
     room_memberships::RoomMemberships,
-    session_store::SessionStore,
-    session_tokens::{csrf_token, new_cookie_token, token_hash},
+    session_store::{SessionStore, StoredSession},
+    session_tokens::{csrf_token, new_cookie_token, token_hash, verify_csrf},
 };
 use serde_json::json;
 use tokio::time::timeout;
@@ -66,7 +66,7 @@ impl SessionHttp {
     }
 }
 
-type Failure = (StatusCode, &'static str);
+pub(crate) type Failure = (StatusCode, &'static str);
 const UNAVAILABLE: Failure = (StatusCode::SERVICE_UNAVAILABLE, "DATABASE_UNAVAILABLE");
 
 fn cookie(headers: &HeaderMap) -> Result<Option<&str>, Failure> {
@@ -95,45 +95,79 @@ fn one_header<'a>(headers: &'a HeaderMap, key: &str) -> Option<&'a str> {
     values.next().is_none().then_some(value)
 }
 
-async fn handle(state: SessionHttp, request: Request) -> Result<Response, Failure> {
-    let headers = request.headers();
-    if !one_header(headers, "host").is_some_and(|host| host.eq_ignore_ascii_case(&state.host)) {
-        return Err((StatusCode::BAD_REQUEST, "HOST_DENIED"));
+impl SessionHttp {
+    pub(crate) fn validate_headers(&self, headers: &HeaderMap, post: bool) -> Result<(), Failure> {
+        if !one_header(headers, "host").is_some_and(|host| host.eq_ignore_ascii_case(&self.host)) {
+            return Err((StatusCode::BAD_REQUEST, "HOST_DENIED"));
+        }
+        if !post {
+            return Ok(());
+        }
+        if one_header(headers, "origin") != Some(self.origin.as_ref())
+            || headers
+                .get_all("sec-fetch-site")
+                .iter()
+                .any(|value| value == "cross-site")
+        {
+            return Err((StatusCode::FORBIDDEN, "ORIGIN_DENIED"));
+        }
+        if one_header(headers, "content-type")
+            .and_then(|value| value.split(';').next())
+            .map(str::trim)
+            != Some("application/json")
+        {
+            return Err((StatusCode::UNSUPPORTED_MEDIA_TYPE, "JSON_REQUIRED"));
+        }
+        Ok(())
     }
-    if one_header(headers, "origin") != Some(state.origin.as_ref())
-        || headers
-            .get_all("sec-fetch-site")
-            .iter()
-            .any(|value| value == "cross-site")
-    {
-        return Err((StatusCode::FORBIDDEN, "ORIGIN_DENIED"));
+
+    async fn lookup(&self, token: &str) -> Result<StoredSession, Failure> {
+        let hash = token_hash(token, &self.pepper)
+            .ok_or((StatusCode::UNAUTHORIZED, "SESSION_REQUIRED"))?;
+        self.store
+            .find_active_by_token_hash(&hash)
+            .await
+            .map_err(|_| UNAVAILABLE)?
+            .ok_or((StatusCode::UNAUTHORIZED, "SESSION_EXPIRED_OR_INVALID"))
     }
-    if one_header(headers, "content-type")
-        .and_then(|value| value.split(';').next())
-        .map(str::trim)
-        != Some("application/json")
-    {
-        return Err((StatusCode::UNSUPPORTED_MEDIA_TYPE, "JSON_REQUIRED"));
+
+    pub(crate) async fn authenticate(
+        &self,
+        headers: &HeaderMap,
+        csrf: bool,
+    ) -> Result<StoredSession, Failure> {
+        let token = cookie(headers)?.ok_or((StatusCode::UNAUTHORIZED, "SESSION_REQUIRED"))?;
+        let session = timeout(TIMEOUT, self.lookup(token))
+            .await
+            .map_err(|_| UNAVAILABLE)??;
+        if csrf
+            && !one_header(headers, "x-csrf-token")
+                .is_some_and(|proof| verify_csrf(&session.id, &self.pepper, proof))
+        {
+            return Err((StatusCode::FORBIDDEN, "CSRF_FAILED"));
+        }
+        Ok(session)
     }
-    let token = cookie(headers)?.map(str::to_owned);
-    let body = timeout(BODY_TIMEOUT, to_bytes(request.into_body(), MAX_BODY))
+}
+
+pub(crate) async fn read_body(request: Request) -> Result<axum::body::Bytes, Failure> {
+    timeout(BODY_TIMEOUT, to_bytes(request.into_body(), MAX_BODY))
         .await
         .map_err(|_| (StatusCode::REQUEST_TIMEOUT, "REQUEST_TIMEOUT"))?
-        .map_err(|_| (StatusCode::PAYLOAD_TOO_LARGE, "REQUEST_TOO_LARGE"))?;
+        .map_err(|_| (StatusCode::PAYLOAD_TOO_LARGE, "REQUEST_TOO_LARGE"))
+}
+
+async fn handle(state: SessionHttp, request: Request) -> Result<Response, Failure> {
+    state.validate_headers(request.headers(), true)?;
+    let token = cookie(request.headers())?.map(str::to_owned);
+    let body = read_body(request).await?;
     if !body.is_empty() && serde_json::from_slice::<serde_json::Value>(&body).is_err() {
         return Err((StatusCode::UNPROCESSABLE_ENTITY, "INVALID_REQUEST"));
     }
 
     let (session, issued) = timeout(TIMEOUT, async {
         if let Some(token) = token {
-            let hash = token_hash(&token, &state.pepper)
-                .ok_or((StatusCode::UNAUTHORIZED, "SESSION_REQUIRED"))?;
-            let session = state
-                .store
-                .find_active_by_token_hash(&hash)
-                .await
-                .map_err(|_| UNAVAILABLE)?
-                .ok_or((StatusCode::UNAUTHORIZED, "SESSION_EXPIRED_OR_INVALID"))?;
+            let session = state.lookup(&token).await?;
             Ok((session, None))
         } else {
             let token = new_cookie_token()
@@ -180,14 +214,25 @@ async fn handle(state: SessionHttp, request: Request) -> Result<Response, Failur
 }
 
 async fn bootstrap(State(state): State<SessionHttp>, request: Request) -> Response {
-    let mut response = match handle(state, request).await {
+    safe_response(match handle(state, request).await {
         Ok(response) => response,
-        Err((status, code)) => (
-            status,
-            Json(json!({"error": {"code": code, "message": code}})),
-        )
-            .into_response(),
-    };
+        Err((status, code)) => error_response(status, code, None),
+    })
+}
+
+pub(crate) fn error_response(
+    status: StatusCode,
+    code: &'static str,
+    revision: Option<i64>,
+) -> Response {
+    let mut body = json!({"error": {"code": code, "message": code}});
+    if let Some(revision) = revision {
+        body["revision"] = json!(revision);
+    }
+    (status, Json(body)).into_response()
+}
+
+pub(crate) fn safe_response(mut response: Response) -> Response {
     for (name, value) in [
         ("cache-control", "no-store, private"),
         ("x-content-type-options", "nosniff"),
