@@ -294,9 +294,15 @@ class UI(CDP):
             session,
             """(async()=>{
             const cards=Array.from(document.querySelectorAll('[data-testid=private-card]'));
-            return await Promise.all(cards.map(async c=>Array.from(new Uint8Array(await
-                crypto.subtle.digest('SHA-256',new TextEncoder().encode(c.textContent))))
-                .map(v=>v.toString(16).padStart(2,'0')).join('')));
+            return await Promise.all(cards.map(async card=>{
+                // Image availability is asserted separately from the saved card text.
+                const content=card.cloneNode(true);
+                content.querySelectorAll('figure [role=status]').forEach(status=>status.remove());
+                const digest=await crypto.subtle.digest(
+                    'SHA-256',new TextEncoder().encode(content.textContent));
+                return Array.from(new Uint8Array(digest))
+                    .map(v=>v.toString(16).padStart(2,'0')).join('');
+            }));
         })()""",
         )
 

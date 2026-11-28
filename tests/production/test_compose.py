@@ -332,13 +332,15 @@ async def test_isolated_compose_https_full_game_and_backup_restore(tmp_path):
         async def checkpoint(ui, host, guest, code):
             nonlocal active
             # Only hashes and public object metadata leave the browser.
-            hands = [await ui.fingerprint(p) for p in (host, guest)]
             before = await ui.evaluate(
                 host,
                 f"fetch('/api/v1/rooms/{code}/snapshot').then(r=>r.json()).then(s=>"
                 "({revision:s.revision,board:s.board,phase:s.phase,host_id:s.host_id}))",
             )
+            hands = []
             for page in (host, guest):
+                await ui.wait_revision(page, before["revision"])
+                hands.append(await ui.fingerprint(page))
                 cookies = await ui.call("Network.getCookies", {"urls": [active.origin]}, page)
                 secure = [c for c in cookies["cookies"] if c["name"] == "__Host-detective_session"]
                 valid_cookie = len(secure) == 1 and all(
@@ -394,12 +396,20 @@ async def test_isolated_compose_https_full_game_and_backup_restore(tmp_path):
                 await ui.call("Page.reload", session=page)
                 await ui.wait(page, "!!document.querySelector('[data-phase]')")
                 await ui.ready(page, "PLAYING")
-                matches = await ui.fingerprint(page) == hands[index]
-                assert matches
+                assert await ui.revision(page) == before["revision"]
+                restored_hand = await ui.fingerprint(page)
+                matches = restored_hand == hands[index]
+                assert matches, f"Restored hand differs for participant {index + 1}"
                 await ui.wait(
                     page,
-                    "Array.from(document.querySelectorAll('[data-testid=private-card] "
-                    "img')).every(i=>i.complete&&i.naturalWidth>0)",
+                    """(()=>{
+                        const cards=Array.from(document.querySelectorAll(
+                            '[data-testid=private-card]'));
+                        return cards.length>0&&cards.every(card=>{
+                            const img=card.querySelector('figure img');
+                            return img?.complete&&img.naturalWidth>0;
+                        });
+                    })()""",
                 )
             after = await ui.evaluate(
                 host,
