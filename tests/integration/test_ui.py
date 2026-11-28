@@ -294,9 +294,15 @@ class UI(CDP):
             session,
             """(async()=>{
             const cards=Array.from(document.querySelectorAll('[data-testid=private-card]'));
-            return await Promise.all(cards.map(async c=>Array.from(new Uint8Array(await
-                crypto.subtle.digest('SHA-256',new TextEncoder().encode(c.textContent))))
-                .map(v=>v.toString(16).padStart(2,'0')).join('')));
+            return await Promise.all(cards.map(async card=>{
+                // Image availability is asserted separately from the saved card text.
+                const content=card.cloneNode(true);
+                content.querySelectorAll('figure [role=status]').forEach(status=>status.remove());
+                const digest=await crypto.subtle.digest(
+                    'SHA-256',new TextEncoder().encode(content.textContent));
+                return Array.from(new Uint8Array(digest))
+                    .map(v=>v.toString(16).padStart(2,'0')).join('');
+            }));
         })()""",
         )
 
@@ -312,6 +318,24 @@ class UI(CDP):
                 self.events.append(reply)
 
 
+async def choose_theme(ui, session, preference, expected):
+    await ui.evaluate(
+        session,
+        "(()=>{const select=document.querySelector('.theme-control select'); "
+        f"select.value={json.dumps(preference)}; "
+        "select.dispatchEvent(new Event('change',{bubbles:true}));return true})()",
+    )
+    await ui.wait(session, f"document.documentElement.dataset.theme==={json.dumps(expected)}")
+
+
+async def emulate_color_scheme(ui, session, preference):
+    await ui.call(
+        "Emulation.setEmulatedMedia",
+        {"features": [{"name": "prefers-color-scheme", "value": preference}]},
+        session,
+    )
+
+
 async def full_game_scenario(ui, frontend, restart, tmp_path, checkpoint=None):
     """Shared DOM-only party for HTTP development and isolated HTTPS Compose.
 
@@ -322,6 +346,10 @@ async def full_game_scenario(ui, frontend, restart, tmp_path, checkpoint=None):
     # Screenshots are allowed ONLY before any private card/key is in the page.
     screenshot = await ui.call("Page.captureScreenshot", {"format": "png"}, host)
     (tmp_path / "home-desktop.png").write_bytes(base64.b64decode(screenshot["data"]))
+    await emulate_color_scheme(ui, host, "dark")
+    await ui.wait(host, "document.documentElement.dataset.theme==='dark'")
+    await choose_theme(ui, host, "light", "light")
+    await choose_theme(ui, host, "dark", "dark")
     await ui.call(
         "Emulation.setDeviceMetricsOverride",
         {"width": 390, "height": 844, "deviceScaleFactor": 1, "mobile": True},
@@ -337,6 +365,7 @@ async def full_game_scenario(ui, frontend, restart, tmp_path, checkpoint=None):
     await ui.click(host, "[data-testid=create-room]")
     await ui.ready(host)
     code = await ui.evaluate(host, "location.pathname.split('/')[2]")
+    assert await ui.evaluate(host, "document.querySelector('.theme-control select').value==='dark'")
     guest, _ = await ui.page_ui(frontend + "/rooms/" + code)
     await ui.fill(guest, "#nickname", "Участник")
     await ui.click(guest, "[data-testid=join-room]")
@@ -370,6 +399,42 @@ async def full_game_scenario(ui, frontend, restart, tmp_path, checkpoint=None):
     await ui.ready(guest, "PLAYING")
     first, second = await ui.fingerprint(host), await ui.fingerprint(guest)
     assert len(first) == len(second) == 3 and not set(first) & set(second)
+    board_transform = "document.querySelector('[data-testid=board-world]').style.transform"
+    before_pan = await ui.evaluate(host, board_transform)
+    await ui.click(host, '[aria-label="Перемещение доски"]')
+    await ui.drag(host, {"x": 350, "y": 385}, {"x": 425, "y": 440})
+    await ui.wait(host, f"{board_transform}!=={json.dumps(before_pan)}")
+    await ui.click(host, "[data-testid=settings]")
+    snapshot_revision = await ui.revision(host)
+    await ui.evaluate(
+        host,
+        "window.themeBoard=document.querySelector('[data-testid=board-world]'); "
+        "window.themeCamera=themeBoard.style.transform; true",
+    )
+    await choose_theme(ui, host, "light", "light")
+    await choose_theme(ui, host, "system", "dark")
+    await emulate_color_scheme(ui, host, "light")
+    await ui.wait(host, "document.documentElement.dataset.theme==='light'")
+    await choose_theme(ui, host, "dark", "dark")
+    assert await ui.evaluate(
+        host,
+        """(()=> {
+          const board=document.querySelector('[data-testid=board-world]');
+          const viewport=document.querySelector('[data-testid=board-viewport]');
+          const clue=document.querySelector('.clue-card');
+          const pan=document.querySelector('button[aria-label="Перемещение доски"]');
+          return board===window.themeBoard && board.style.transform===window.themeCamera
+            && getComputedStyle(viewport).backgroundColor==='rgb(16, 16, 16)'
+            && getComputedStyle(clue).backgroundColor==='rgb(240, 236, 227)'
+            && pan.getAttribute('aria-pressed')==='true';
+        })()""",
+    )
+    assert await ui.revision(host) == snapshot_revision
+    assert await ui.fingerprint(host) == first
+    await ui.ready(host, "PLAYING")
+    await ui.click(host, "[data-testid=settings]")
+    await ui.button(host, "К центру")
+    await ui.click(host, '[aria-label="Выбор"]')
     await ui.wait(
         host,
         "Array.from(document.querySelectorAll('[data-testid=private-card] "
@@ -450,6 +515,13 @@ async def full_game_scenario(ui, frontend, restart, tmp_path, checkpoint=None):
     await ui.call("Page.reload", session=host)
     await ui.wait(host, "!!document.querySelector('[data-phase]')")
     await ui.ready(host, "PLAYING")
+    await ui.click(host, "[data-testid=settings]")
+    assert await ui.evaluate(
+        host,
+        "document.querySelector('.theme-control select')?.value==='dark' && "
+        "document.documentElement.dataset.theme==='dark'",
+    )
+    await ui.click(host, "[data-testid=settings]")
     unchanged = await ui.fingerprint(host) == own_hand
     assert unchanged
     assert (

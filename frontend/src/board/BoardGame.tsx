@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom";
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type PointerEvent,
@@ -16,6 +17,7 @@ import type { AppState, SessionController } from "../session";
 import type { Confirmation } from "../components/Dialog";
 import { Card } from "../components/Card";
 import { Players } from "../components/Players";
+import { ThemeControl } from "../components/ThemeControl";
 import {
   CARD_HEIGHT,
   CARD_WIDTH,
@@ -30,7 +32,6 @@ import {
 type Tool = "select" | "pan" | "pencil" | "eraser" | "arrow" | "note";
 type Drag =
   | { kind: "hand"; card: CardData; screen: Point }
-  | { kind: "pan"; start: Point; camera: Camera }
   | {
       kind: "card";
       id: string;
@@ -53,7 +54,7 @@ type Drag =
       current: Point;
       endpoint?: "from" | "to";
     }
-  | { kind: "stroke"; points: Point[] }
+  | { kind: "stroke"; id: string; points: Point[] }
   | { kind: "arrow"; from: Point; to: Point };
 type Position = CardTransform & { version: number };
 const editablePhases = ["INTRO", "PLAYING", "DISCUSSION"];
@@ -74,7 +75,11 @@ export function BoardGame({
   const room = state.room!;
   const surface = useRef<HTMLDivElement>(null);
   const discard = useRef<HTMLElement>(null);
-  const [camera, setCamera] = useState<Camera>({ x: 300, y: 150, zoom: 1 });
+  const worldLayer = useRef<HTMLDivElement>(null);
+  const zoomLabel = useRef<HTMLSpanElement>(null);
+  const camera = useRef<Camera>({ x: 300, y: 150, zoom: 1 });
+  const cameraFrame = useRef<number | null>(null);
+  const pan = useRef<{ id: number; button: number; last: Point } | null>(null);
   const [tool, setTool] = useState<Tool>("select");
   const [drag, setDrag] = useState<Drag | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -121,6 +126,23 @@ export function BoardGame({
   const final = !editablePhases.includes(game.phase);
   const assets = [...game.assets, ...game.private.assets];
   const objects = game.board?.objects ?? [];
+  const strokes = [
+    ...objects.flatMap((object) =>
+      object.kind === "stroke"
+        ? [{ id: object.id, points: object.payload.points, object }]
+        : [],
+    ),
+    ...state.optimisticStrokes.map((stroke) => ({
+      id: stroke.object_id,
+      points: stroke.points,
+      object: null,
+    })),
+    ...(drag?.kind === "stroke" &&
+    !state.optimisticStrokes.some((stroke) => stroke.object_id === drag.id) &&
+    !objects.some((object) => object.id === drag.id)
+      ? [{ id: drag.id, points: drag.points, object: null }]
+      : []),
+  ];
   const positions: Record<string, Position> = {};
   for (const item of game.published)
     positions[item.card.id] = { ...item.position, rotation: 0, version: 0 };
@@ -176,6 +198,59 @@ export function BoardGame({
     )
       setDrag(null);
   }, [myTurn, game.private.hand, drag]);
+  function paintCamera() {
+    const current = camera.current;
+    const viewport = surface.current;
+    if (!viewport || !worldLayer.current || !zoomLabel.current) return;
+    Object.assign(viewport.style, gridStyle(current));
+    viewport.style.setProperty(
+      "--board-arrow-radius",
+      `${12 / current.zoom}px`,
+    );
+    worldLayer.current.style.transform = `translate(${current.x}px,${current.y}px) scale(${current.zoom})`;
+    const percentage = `${Math.round(current.zoom * 100)}%`;
+    if (zoomLabel.current.textContent !== percentage)
+      zoomLabel.current.textContent = percentage;
+  }
+  function setCamera(next: Camera | ((previous: Camera) => Camera)) {
+    camera.current = typeof next === "function" ? next(camera.current) : next;
+    if (cameraFrame.current !== null) return;
+    cameraFrame.current = requestAnimationFrame(() => {
+      cameraFrame.current = null;
+      paintCamera();
+    });
+  }
+  useLayoutEffect(() => {
+    paintCamera();
+    return () => {
+      if (cameraFrame.current !== null) {
+        cancelAnimationFrame(cameraFrame.current);
+        cameraFrame.current = null;
+      }
+    };
+  }, []);
+  function stopPan(pointerId?: number) {
+    const active = pan.current;
+    if (!active || (pointerId !== undefined && active.id !== pointerId)) return;
+    pan.current = null;
+    const viewport = surface.current;
+    if (viewport?.hasPointerCapture(active.id))
+      viewport.releasePointerCapture(active.id);
+  }
+  function startPan(event: PointerEvent<HTMLDivElement>) {
+    capture(event);
+    pan.current = {
+      id: event.pointerId,
+      button: event.button,
+      last: point(event),
+    };
+  }
+  function panTo(active: NonNullable<typeof pan.current>, screen: Point) {
+    const dx = screen.x - active.last.x;
+    const dy = screen.y - active.last.y;
+    active.last = screen;
+    if (dx || dy) setCamera((c) => ({ ...c, x: c.x + dx, y: c.y + dy }));
+  }
   useEffect(() => {
     const element = surface.current;
     if (!element) return;
@@ -196,6 +271,7 @@ export function BoardGame({
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        stopPan();
         setDrag(null);
         setNote(null);
         setReading(null);
@@ -203,14 +279,19 @@ export function BoardGame({
         setMenu(false);
       }
     };
+    const blur = () => stopPan();
     window.addEventListener("keydown", escape);
-    return () => window.removeEventListener("keydown", escape);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", escape);
+      window.removeEventListener("blur", blur);
+    };
   }, []);
   const local = (point: Point) => {
     const bounds = surface.current!.getBoundingClientRect();
     return { x: point.x - bounds.left, y: point.y - bounds.top };
   };
-  const world = (point: Point) => screenToWorld(local(point), camera);
+  const world = (point: Point) => screenToWorld(local(point), camera.current);
   const point = (event: { clientX: number; clientY: number }) => ({
     x: event.clientX,
     y: event.clientY,
@@ -306,7 +387,7 @@ export function BoardGame({
     return { from: shift("from"), to: shift("to") };
   }
   function backgroundDown(event: PointerEvent<HTMLDivElement>) {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || pan.current) return;
     if (
       tool !== "pan" &&
       tool !== "arrow" &&
@@ -319,18 +400,30 @@ export function BoardGame({
       return;
     }
     if (tool === "eraser") return;
-    capture(event);
-    if (tool === "arrow" && editable)
+    if (tool === "arrow" && editable) {
+      capture(event);
       setDrag({ kind: "arrow", from: p, to: p });
-    else if (tool === "pencil" && editable)
-      setDrag({ kind: "stroke", points: [p] });
-    else {
+    } else if (tool === "pencil" && editable) {
+      capture(event);
+      setDrag({ kind: "stroke", id: crypto.randomUUID(), points: [p] });
+    } else {
       setSelected(null);
-      setDrag({ kind: "pan", start: point(event), camera });
+      startPan(event);
     }
   }
   function move(event: PointerEvent) {
     const screen = point(event);
+    if (pan.current) {
+      const active = pan.current;
+      if (event.pointerId !== active.id) return;
+      const mask = active.button === 1 ? 4 : 1;
+      if (event.pointerType === "mouse" && !(event.buttons & mask)) {
+        stopPan(event.pointerId);
+        return;
+      }
+      panTo(active, screen);
+      return;
+    }
     if ((event.target as HTMLElement).closest("[data-testid=board-viewport]")) {
       const p = world(screen);
       controller.cursor(p.x, p.y);
@@ -339,12 +432,6 @@ export function BoardGame({
     if (drag.kind === "annotation")
       setDrag({ ...drag, current: world(screen) });
     if (drag.kind === "hand") setDrag({ ...drag, screen });
-    if (drag.kind === "pan")
-      setCamera({
-        ...drag.camera,
-        x: drag.camera.x + screen.x - drag.start.x,
-        y: drag.camera.y + screen.y - drag.start.y,
-      });
     if (drag.kind === "card") {
       const p = world(screen);
       const current = {
@@ -390,6 +477,13 @@ export function BoardGame({
     }
   }
   function release(event: PointerEvent) {
+    if (pan.current) {
+      if (event.pointerId === pan.current.id) {
+        panTo(pan.current, point(event));
+        stopPan(event.pointerId);
+      }
+      return;
+    }
     const active = drag;
     setDrag(null);
     if (!active) return;
@@ -397,7 +491,7 @@ export function BoardGame({
       const end = world(point(event));
       if (
         Math.hypot(end.x - active.start.x, end.y - active.start.y) *
-          camera.zoom >
+          camera.current.zoom >
         4
       ) {
         mutate({
@@ -484,7 +578,7 @@ export function BoardGame({
     if (active.kind === "stroke" && active.points.length > 1 && editable)
       mutate({
         op: "stroke_create",
-        object_id: crypto.randomUUID(),
+        object_id: active.id,
         points: active.points,
       });
   }
@@ -512,23 +606,29 @@ export function BoardGame({
       data-revision={game.revision}
       onPointerMove={move}
       onPointerUp={release}
-      onPointerCancel={() => setDrag(null)}
+      onPointerCancel={(event) => {
+        if (pan.current) stopPan(event.pointerId);
+        else setDrag(null);
+      }}
     >
       <div
         ref={surface}
         className="board-viewport"
-        style={gridStyle(camera)}
         data-testid="board-viewport"
         aria-label="Общий стол"
+        onPointerDownCapture={(event) => {
+          if (event.button !== 1) return;
+          event.preventDefault();
+          event.stopPropagation();
+          if (!drag && !pan.current) startPan(event);
+        }}
+        onAuxClick={(event) => {
+          if (event.button === 1) event.preventDefault();
+        }}
+        onLostPointerCapture={(event) => stopPan(event.pointerId)}
         onPointerDown={backgroundDown}
       >
-        <div
-          className="board-world"
-          data-testid="board-world"
-          style={{
-            transform: `translate(${camera.x}px,${camera.y}px) scale(${camera.zoom})`,
-          }}
-        >
+        <div className="board-world" data-testid="board-world" ref={worldLayer}>
           <svg
             className="board-drawings"
             width="1"
@@ -548,30 +648,30 @@ export function BoardGame({
                 <path d="M0,0 L8,4 L0,8 z" fill="currentColor" />
               </marker>
             </defs>
-            {objects
-              .filter((o) => o.kind === "stroke")
-              .map((o) => {
-                const p = o.payload as { points: Point[] };
-                return (
-                  <polyline
-                    key={o.id}
-                    data-board-object
-                    data-testid="board-stroke"
-                    data-object-id={o.id}
-                    points={p.points.map((p) => `${p.x},${p.y}`).join(" ")}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                    onPointerDown={(e) => {
-                      if (tool !== "pan" && tool !== "arrow") {
-                        e.stopPropagation();
-                        erase(o);
+            {strokes.map(({ id, points, object }) => (
+              <polyline
+                key={id}
+                data-board-object={object ? true : undefined}
+                data-testid={object ? "board-stroke" : "board-stroke-preview"}
+                data-object-id={id}
+                points={points.map((p) => `${p.x},${p.y}`).join(" ")}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3"
+                strokeLinecap="round"
+                style={object ? undefined : { pointerEvents: "none" }}
+                onPointerDown={
+                  object
+                    ? (e) => {
+                        if (tool !== "pan" && tool !== "arrow") {
+                          e.stopPropagation();
+                          erase(object);
+                        }
                       }
-                    }}
-                  />
-                );
-              })}
+                    : undefined
+                }
+              />
+            ))}
             {objects
               .filter((o) => o.kind === "arrow")
               .map((o) => {
@@ -603,7 +703,8 @@ export function BoardGame({
                       x2={p.to.x}
                       y2={p.to.y}
                       stroke="transparent"
-                      strokeWidth={24 / camera.zoom}
+                      strokeWidth="24"
+                      vectorEffect="non-scaling-stroke"
                       strokeLinecap="round"
                       onPointerDown={(e) => annotationDown(e, o)}
                     />
@@ -613,10 +714,14 @@ export function BoardGame({
                         data-testid={`arrow-${key}`}
                         cx={p[key].x}
                         cy={p[key].y}
-                        r={12 / camera.zoom}
+                        style={{
+                          r: "var(--board-arrow-radius)",
+                          pointerEvents: "all",
+                          cursor: "move",
+                        }}
                         fill={
                           selected === o.id && tool === "select"
-                            ? "#fff3b9"
+                            ? "var(--note-paper)"
                             : "transparent"
                         }
                         stroke={
@@ -624,7 +729,6 @@ export function BoardGame({
                             ? "currentColor"
                             : "none"
                         }
-                        style={{ pointerEvents: "all", cursor: "move" }}
                         onPointerDown={(e) => annotationDown(e, o, key)}
                       />
                     ))}
@@ -640,15 +744,6 @@ export function BoardGame({
                 stroke="currentColor"
                 strokeWidth="3"
                 markerEnd="url(#arrowhead)"
-              />
-            )}
-
-            {drag?.kind === "stroke" && (
-              <polyline
-                points={drag.points.map((p) => `${p.x},${p.y}`).join(" ")}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3"
               />
             )}
           </svg>
@@ -798,7 +893,7 @@ export function BoardGame({
         >
           −
         </button>
-        <span>{Math.round(camera.zoom * 100)}%</span>
+        <span ref={zoomLabel} />
         <button
           aria-label="Приблизить"
           onClick={() =>
@@ -855,6 +950,7 @@ export function BoardGame({
               >
                 Предложить завершить расследование
               </button>
+              <ThemeControl />
               <label>
                 <input
                   type="checkbox"

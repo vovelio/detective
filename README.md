@@ -6,10 +6,35 @@
 Репозиторий: [vovelio/detective](https://github.com/vovelio/detective).
 История, ветки и переход между версиями: [docs/VERSION_CONTROL.md](docs/VERSION_CONTROL.md).
 
-Выполнены этапы 0–6: контракты, игровое ядро, PostgreSQL, REST/WebSocket, React, общая интерактивная доска и импорт собственных дел.
-Полная локальная партия через браузер проверена; спецификация интерфейса — docs/UI_SPEC_FINAL.md.
-Запуск интерфейса на macOS: [docs/LOCAL_UI.md](docs/LOCAL_UI.md). Локальный запуск: [docs/LOCAL_API.md](docs/LOCAL_API.md).
-Контракты: [ядро](docs/GAME_ENGINE.md), [API и хранение](docs/API.md).
+Игра поддерживает совместную доску с рисунками и аннотациями, личные карты и импорт
+дел `.detective`. Полная локальная партия проверена в браузере.
+[Спецификация интерфейса](docs/UI_SPEC_FINAL.md) · [Управление и тема](docs/FRONTEND.md#управление-доской-и-тема)
+
+Тема выбирается в шапке главной и лобби, а в партии — в меню «Настройки и материалы дела».
+Доступны «Светлая», «Тёмная» и «Системная». По умолчанию учитывается настройка системы,
+выбор сохраняется в браузере. Удерживайте колёсико мыши для панорамирования доски
+с любым инструментом. Вращение колёсика меняет масштаб вокруг указателя.
+
+Обычный запуск игры использует FastAPI и WebSocket v1. Параллельный Rust-сервер
+поддерживает локальные HTTP-проверки игровой совместимости.
+[Локальный запуск](docs/LOCAL_UI.md) · [Проверка Rust](docs/LOCAL_API.md#локальная-проверка-rust) · [Ход модернизации](docs/PROGRESS.md)
+[Игровое ядро](docs/GAME_ENGINE.md) · [API и хранение](docs/API.md)
+
+## Локальный запуск через Docker
+
+Запустите Docker Desktop. Из корня проекта:
+
+```sh
+make start        # подготовить настройки при первом запуске, собрать, применить миграции и запустить
+make stop         # остановить всё, сохранив базу и загруженные дела
+make restart-api  # перезапустить только API
+```
+
+Игра: https://localhost:8443 (локальный сертификат может вызвать предупреждение браузера).
+Нужны `make` и Python 3.13. Повторный `make start` использует прежние настройки и данные.
+Команды используют `.local/docker-test.env` и отдельный Docker-проект
+`detective-test-manual`, как в [DOCKER_OPERATIONS.md](docs/DOCKER_OPERATIONS.md).
+Нативный запуск через Vite использует другую базу; комнаты автоматически не переносятся.
 
 ## Локальная проверка (macOS / Linux)
 
@@ -44,10 +69,7 @@ npm run build
 После изменения зависимостей обновлять `requirements-dev.lock` через `pip freeze --exclude detective`.
 Без TEST_DATABASE_URL интеграционные тесты явно пропускаются.
 Для браузерного теста задайте DETECTIVE_CHROME_BIN (см. LOCAL_API.md).
-Импорт через лобби: [инструкция](docs/IMPORT_GUIDE.md). Публичная инфраструктура остаётся этапу7. Инструкция VPS: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+[Импорт через лобби](docs/IMPORT_GUIDE.md) · [Docker, HTTPS и VPS](docs/DEPLOYMENT.md) ·
+[Backup и restore](docs/DOCKER_OPERATIONS.md) · [Защита и хранение данных](docs/PRODUCTION_SECURITY.md)
 
-
-Production-подготовка этапа7: [Docker/HTTPS и VPS](docs/DEPLOYMENT.md),
-[точные команды и backup/restore](docs/DOCKER_OPERATIONS.md),
-[защита и предложение retention](docs/PRODUCTION_SECURITY.md).
-Публичный сервер не развёрнут; релизное дело и живая приёмка остаются впереди.
+Полная пользовательская приёмка требует партии на VPS с релизным делом.
